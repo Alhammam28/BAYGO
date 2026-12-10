@@ -1,0 +1,333 @@
+package com.baymax.baygo.dashboard;
+
+import com.baymax.baygo.follower.Follower;
+import com.baymax.baygo.geometry.Pose;
+import com.baymax.baygo.geometry.Vector2d;
+import com.baymax.baygo.paths.PathChain;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * BAYGO Dashboard: a web page served by the robot for live tuning, graphs and the field.
+ * Connect a laptop to the robot Wi-Fi and open {@link #CONTROL_HUB_URL}.
+ * <pre>
+ * BaygoDashboard.start();                                   // once (BaygoDashboardSetup does it)
+ * BaygoDashboard.tune("Flywheel", "BaygoConfig.FLYWHEEL", BaygoConfig.FLYWHEEL);
+ * BaygoDashboard.put("flywheel/rpm", flywheel.getRpm());    // anywhere, any time
+ * BaygoDashboard.draw("target", FieldShape.circle(x, y, 2).fill("#22c55e"));
+ * </pre>
+ * Everything is a no-op while the dashboard is not running, so leaving the calls in costs nothing.
+ */
+public final class BaygoDashboard {
+    public static final int DEFAULT_PORT = 8099;
+    public static final String CONTROL_HUB_URL = "http://192.168.43.1:" + DEFAULT_PORT;
+    /** Size of the robot square drawn on the field (inches). */
+    public static double robotSize = 18;
+
+    private static final TuningRegistry TUNING = new TuningRegistry();
+    private static final DashboardData DATA = new DashboardData();
+    private static DashboardServer server;
+    private static volatile boolean active;
+    private static volatile DashboardPlanner planner;
+    private static volatile PathVisualizer visualizer;
+    private static volatile DashboardPractice practice;
+    private static volatile RobotLink robotLink;
+    private static PathChain drawnChain;
+    private static FieldShape drawnPath;
+    /** Where the robot really went: the last few seconds of poses. */
+    private static final java.util.ArrayDeque<Vector2d> TRAIL = new java.util.ArrayDeque<>();
+    private static double lastTrailTime = Double.NEGATIVE_INFINITY;
+    private static final int TRAIL_POINTS = 120;
+    private static final double TRAIL_PERIOD = 0.08;
+
+    private BaygoDashboard() {
+    }
+
+    // ---------------------------------------------------------------- server
+
+    /** Starts the web server on {@link #DEFAULT_PORT}. Safe to call again. */
+    public static boolean start() {
+        return start(DEFAULT_PORT);
+    }
+
+    /** @param port web port, or 0 for any free port */
+    public static boolean start(int port) {
+        return start(port, false);
+    }
+
+    /** @param localOnly true to accept connections from this computer only (simulations and tests) */
+    public static synchronized boolean start(int port, boolean localOnly) {
+        if (server != null && server.isRunning()) {
+            return true;
+        }
+        try {
+            server = new DashboardServer(port, localOnly, TUNING, DATA);
+            active = true;
+            log("BAYGO Dashboard started on port " + server.getPort());
+            return true;
+        } catch (IOException e) {
+            server = null;
+            active = false;
+            return false;
+        }
+    }
+
+    public static synchronized void stop() {
+        if (server != null) {
+            server.close();
+            server = null;
+        }
+        active = false;
+    }
+
+    public static boolean isRunning() {
+        return active;
+    }
+
+    /** Port in use, or -1 when stopped. */
+    public static synchronized int getPort() {
+        return server == null ? -1 : server.getPort();
+    }
+
+    // ---------------------------------------------------------------- tuning
+
+    public static TuningRegistry tuning() {
+        return TUNING;
+    }
+
+    /** Makes every public field of a config object editable. See {@link TuningRegistry#addObject}. */
+    public static int tune(String group, String javaPath, Object config) {
+        return TUNING.addObject(group, javaPath, config);
+    }
+
+    /** Makes the public static fields of a class editable. */
+    public static int tuneStatics(String group, String javaPath, Class<?> holder) {
+        return TUNING.addStatics(group, javaPath, holder);
+    }
+
+    public static Tunable tune(Tunable tunable) {
+        return TUNING.add(tunable);
+    }
+
+    // ---------------------------------------------------------------- auto planner
+
+    /**
+     * The planner simulates whole autos, which costs CPU and memory on a Control Hub. By default it
+     * waits while an OpMode is RUNNING so it can never slow the robot loop. The laptop app and
+     * simulations set this to true.
+     */
+    public static volatile boolean plannerWhileRunning = false;
+
+    /** The season's Auto Planner (for example new BioBuzzPlanner(...)); null hides the tab. */
+    public static void setPlanner(DashboardPlanner seasonPlanner) {
+        planner = seasonPlanner;
+    }
+
+    public static DashboardPlanner getPlanner() {
+        return planner;
+    }
+
+    /** The path Visualizer tab (draw a path, see it driven, copy the Java); null hides the tab. */
+    public static void setVisualizer(PathVisualizer pathVisualizer) {
+        visualizer = pathVisualizer;
+    }
+
+    public static PathVisualizer getVisualizer() {
+        return visualizer;
+    }
+
+    /** The laptop practice simulator (Practice tab); the robot leaves it null. */
+    public static void setPractice(DashboardPractice simulator) {
+        practice = simulator;
+    }
+
+    public static DashboardPractice getPractice() {
+        return practice;
+    }
+
+    /** Laptop app only: lets the page compare and copy tuning values with the robot. */
+    public static void setRobotLink(RobotLink link) {
+        robotLink = link;
+    }
+
+    public static RobotLink getRobotLink() {
+        return robotLink;
+    }
+
+    // ---------------------------------------------------------------- values and drawings
+
+    public static void put(String key, double value) {
+        if (active) {
+            DATA.put(key, value);
+        }
+    }
+
+    public static void put(String key, boolean value) {
+        if (active) {
+            DATA.put(key, value);
+        }
+    }
+
+    /** Text, enums and anything else show as text. */
+    public static void put(String key, Object value) {
+        if (active) {
+            DATA.put(key, value == null ? "null" : value instanceof Number || value instanceof Boolean ? value : String.valueOf(value));
+        }
+    }
+
+    /** Replaces everything drawn on one layer of the field (for example "target"). */
+    public static void draw(String layer, FieldShape... shapes) {
+        if (active) {
+            DATA.layer(layer, Arrays.asList(shapes));
+        }
+    }
+
+    public static void draw(String layer, List<FieldShape> shapes) {
+        if (active) {
+            DATA.layer(layer, new ArrayList<>(shapes));
+        }
+    }
+
+    public static void clearDrawing(String layer) {
+        if (active) {
+            DATA.removeLayer(layer);
+        }
+    }
+
+    /**
+     * A value worth putting into Tuning (auto-tune results): the dashboard shows it with an Apply
+     * button. {@code id} is the Tuning id, for example "Follower/maxVelocity".
+     */
+    public static void suggest(String id, double value, String reason) {
+        DATA.suggest(id, value, reason);
+        log("suggested " + id + " = " + value + (reason == null || reason.isEmpty() ? "" : " (" + reason + ")"));
+    }
+
+    public static void clearSuggestions() {
+        DATA.clearSuggestion(null);
+    }
+
+    static void clearSuggestion(String id) {
+        DATA.clearSuggestion(id);
+    }
+
+    /** One row of a checklist card (self-test). Status: WAIT, RUN, PASS, WARN, FAIL or SKIP. */
+    public static void check(String title, String name, String status, String detail) {
+        DATA.check(title, name, status, detail);
+    }
+
+    public static void clearChecklist() {
+        DATA.clearChecklist();
+    }
+
+    /** A line in the dashboard log. */
+    public static void log(String message) {
+        DATA.log(message);
+    }
+
+    /** The field drawn under everything (for example BioBuzzFieldDrawing.create()). */
+    public static void setField(String name, List<FieldShape> shapes) {
+        DATA.field(name, shapes);
+    }
+
+    /** Called by {@link OpModeWatcher}: shows the OpMode and clears old values when it stops. */
+    public static void opModeChanged(String name, String state) {
+        if (name == null || name.isEmpty()) {
+            DATA.opMode("", "IDLE");
+            return;
+        }
+        boolean starting = state.equals("INIT");
+        if (starting) {
+            DATA.clearTelemetry();
+            drawnChain = null;
+            synchronized (TRAIL) {
+                TRAIL.clear();
+            }
+        }
+        DATA.opMode(name, state);
+        if (!state.equals("RUNNING")) {
+            log(name + " " + state.toLowerCase(java.util.Locale.US));
+        }
+        // The black box: every OpMode run becomes a match log (Logs tab).
+        if (state.equals("RUNNING")) {
+            if (MatchRecorder.getFolder() == null && TUNING.getStorage() != null && TUNING.getStorage().getParentFile() != null) {
+                MatchRecorder.setFolder(new java.io.File(TUNING.getStorage().getParentFile(), "logs"));
+            }
+            MatchRecorder.start(DATA, name);
+        } else if (!state.equals("INIT")) {
+            MatchRecorder.stop();
+        }
+    }
+
+    // ---------------------------------------------------------------- ready-made displays
+
+    /** Pose, speed, follower errors, loop time, the robot and its path on the field. Call every loop. */
+    public static void showFollower(Follower follower) {
+        if (!active) {
+            return;
+        }
+        Pose pose = follower.getPose();
+        Pose velocity = follower.getVelocity();
+        DATA.put("robot/x", pose.x);
+        DATA.put("robot/y", pose.y);
+        DATA.put("robot/heading", Math.toDegrees(pose.heading));
+        DATA.put("robot/speed", Math.hypot(velocity.x, velocity.y));
+        DATA.put("robot/turnRate", Math.toDegrees(velocity.heading));
+        DATA.put("follower/mode", follower.getMode().name());
+        DATA.put("follower/busy", follower.isBusy());
+        Vector2d error = follower.getTranslationalError();
+        DATA.put("follower/translationalError", error == null ? 0 : error.norm());
+        DATA.put("follower/headingError", Math.toDegrees(follower.getHeadingError()));
+        DATA.put("follower/driveError", follower.getDriveError());
+        DATA.put("follower/remaining", follower.getRemainingDistance());
+        double loopTime = follower.getLoopTime();
+        DATA.put("loop/ms", loopTime * 1000);
+        DATA.put("loop/hz", loopTime > 0 ? 1 / loopTime : 0);
+        // Problems other libraries leave silent: shown only when they happen.
+        if (follower.getBadPoseCount() > 0) {
+            DATA.put("problem/badOdometryReadings", follower.getBadPoseCount());
+            DATA.put("problem/odometryLost", follower.isPoseLost());
+        }
+        if (follower.getDuplicateUpdateCount() > 0) {
+            DATA.put("problem/updateCalledTwice", follower.getDuplicateUpdateCount());
+        }
+        if (follower.getRejectedJumpCount() > 0) {
+            DATA.put("problem/odometryJumpsIgnored", follower.getRejectedJumpCount());
+        }
+        if (!follower.isStartingPoseSet()) {
+            DATA.put("problem/startPoseNotSet", true);
+        }
+
+        DATA.layer("robot", Arrays.asList(FieldShape.robot(pose, robotSize).fill("#F2C230").stroke("#18181A")));
+        double now = System.nanoTime() * 1e-9;
+        synchronized (TRAIL) {
+            if (now - lastTrailTime >= TRAIL_PERIOD) {
+                lastTrailTime = now;
+                TRAIL.addLast(pose.position());
+                while (TRAIL.size() > TRAIL_POINTS) {
+                    TRAIL.removeFirst();
+                }
+                if (TRAIL.size() > 1) {
+                    DATA.layer("trail", Arrays.asList(FieldShape.polyline(new ArrayList<>(TRAIL))
+                            .stroke("#F2C230").width(0.5).alpha(0.55)));
+                }
+            }
+        }
+        PathChain chain = follower.getCurrentChain();
+        if (chain != null && follower.isBusy()) {
+            if (chain != drawnChain) {
+                drawnChain = chain;
+                drawnPath = FieldShape.path(chain).stroke("#38bdf8").width(0.7);
+            }
+            Pose end = chain.getEndPose();
+            DATA.layer("path", Arrays.asList(drawnPath,
+                    FieldShape.robot(end, robotSize).stroke("#38bdf8").width(0.35).dashed().alpha(0.9)));
+        } else if (drawnChain != null) {
+            drawnChain = null;
+            DATA.removeLayer("path");
+        }
+    }
+}

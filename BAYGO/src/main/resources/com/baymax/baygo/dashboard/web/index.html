@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#18181A">
+<title>BAYGO Dashboard · BAYMAX #38501</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand" title="BAYMAX Robotics Team · FTC #38501 · baymaxftc.com">
+    <img class="brand-mark" src="/brand/baymax-mark.svg" alt="BAYMAX" width="42" height="22">
+    <div class="brand-text" dir="ltr" translate="no">
+      <span class="brand-name">BAYGO <span class="sub">Dashboard</span></span>
+      <span class="brand-team">BAYMAX Robotics Team · FTC #38501</span>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button id="tabLive" class="tab active">Live</button>
+    <button id="tabPlanner" class="tab">Auto Planner</button>
+    <button id="tabPaths" class="tab hidden">Visualizer</button>
+    <button id="tabLogs" class="tab">Logs</button>
+    <button id="tabPractice" class="tab hidden">Practice</button>
+  </nav>
+  <div class="status"><span id="connDot" class="dot"></span><span id="connText">connecting</span></div>
+  <div class="opmode"><span id="opName" class="op-name"></span><span id="opState" class="badge idle">IDLE</span></div>
+  <div class="metric"><span id="loopHz">-</span><span class="unit">Hz</span></div>
+  <div class="spacer"></div>
+  <span id="sourceBadge" class="source"></span>
+  <button id="sourceButton" class="ghost hidden"></button>
+</header>
+
+<main id="liveView" class="layout">
+  <section class="panel tuning">
+    <div class="panel-head">
+      <h2>Tuning</h2>
+      <input id="search" class="search" type="search" placeholder="Search">
+    </div>
+    <div class="actions">
+      <button id="saveButton" class="primary">Save on robot</button>
+      <button id="exportButton">Copy Java</button>
+      <button id="resetButton" class="ghost">Reset all</button>
+    </div>
+    <div id="savedInfo" class="saved-info"></div>
+    <div id="notices" class="notices"></div>
+    <details id="syncBox" class="sync">
+      <summary>Profiles<span id="syncTitleRobot"> &amp; robot sync</span></summary>
+      <div class="sync-row">
+        <select id="profileSelect" class="small-select grow"></select>
+        <button id="profileLoad" class="small">Load</button>
+        <button id="profileSave" class="small">Save as&hellip;</button>
+        <button id="profileDelete" class="ghost small">Delete</button>
+      </div>
+      <div id="robotSync" class="hidden">
+        <div class="sync-row">
+          <button id="syncCompare" class="small primary">Compare with robot</button>
+          <span id="syncStatus" class="hint"></span>
+        </div>
+        <div id="syncList" class="sync-list"></div>
+        <div id="syncActions" class="sync-row hidden">
+          <button id="syncPush" class="small primary">Send checked to robot</button>
+          <label class="check"><input id="syncSave" type="checkbox" checked> save there</label>
+          <button id="syncPull" class="small">Copy checked here</button>
+        </div>
+      </div>
+    </details>
+    <div id="groups" class="groups"></div>
+  </section>
+
+  <section class="panel field">
+    <div class="panel-head">
+      <h2>Field</h2>
+      <span class="legend-inline"><i class="line path"></i>planned path <i class="line trail"></i>where it really drove</span>
+      <span id="cursor" class="mono muted push-right"></span>
+    </div>
+    <div id="fieldWrap" class="field-wrap"><canvas id="fieldCanvas"></canvas></div>
+    <div id="liveHint" class="hint">Click the field to copy a Pose. Values you change apply to the robot at once.</div>
+  </section>
+
+  <section class="panel graph">
+    <div class="panel-head">
+      <h2>Graph</h2>
+      <div id="presets" class="presets"></div>
+      <select id="windowSelect" class="small-select">
+        <option value="5">5 s</option>
+        <option value="10" selected>10 s</option>
+        <option value="30">30 s</option>
+      </select>
+      <button id="pauseButton" class="ghost small">Pause</button>
+    </div>
+    <div class="graph-wrap"><canvas id="graphCanvas"></canvas></div>
+    <div id="legend" class="legend"></div>
+  </section>
+
+  <section class="panel telemetry">
+    <div class="panel-head">
+      <h2>Telemetry</h2>
+      <span class="hint">click a number to graph it</span>
+    </div>
+    <div id="values" class="values"></div>
+  </section>
+
+  <section class="panel log">
+    <div class="panel-head"><h2>Log</h2></div>
+    <pre id="log" class="log-text"></pre>
+  </section>
+</main>
+
+<main id="plannerView" class="planner hidden">
+  <section class="panel plan-side">
+    <div class="panel-head"><h2>Auto Planner</h2><span class="hint push-right">same steps as BIOBUZZ Auto</span></div>
+    <div class="plan-form">
+      <label class="field-row">Alliance <select id="pAlliance"></select></label>
+      <div class="plan-robot">
+        <div class="plan-robot-title"><span class="swatch" style="background:#F2C230"></span>BAYMAX</div>
+        <label class="field-row">Routine <select id="pRoutine"></select></label>
+        <label class="field-row">Start <select id="pStart"></select></label>
+      </div>
+      <div class="plan-robot">
+        <div class="plan-robot-title"><span class="swatch" style="background:#c084fc"></span>Partner</div>
+        <label class="field-row">Routine <select id="pPartner"></select></label>
+        <label class="field-row">Start <select id="pPartnerStart"></select></label>
+      </div>
+    </div>
+    <div id="planScore" class="plan-score"><span class="parts">Choose a routine for BAYMAX to plan the auto.</span></div>
+    <div id="planStats" class="plan-stats"></div>
+    <div id="planWarnings" class="plan-warnings"></div>
+    <div class="hint plan-hint">Drag the round handles to move the pickups, the PARK slots and the shooting spot.
+      They are the "Spots" and "Controls" values in Tuning, used by the real auto.</div>
+  </section>
+
+  <section class="panel plan-field">
+    <div class="panel-head">
+      <h2>Field</h2>
+      <span id="planClock" class="plan-clock mono">0.0 s</span>
+      <span id="planNow" class="muted"></span>
+      <span id="planBusy" class="busy hidden">simulating&hellip;</span>
+      <span id="planCursor" class="mono muted push-right"></span>
+    </div>
+    <div id="planFieldWrap" class="field-wrap"><canvas id="planCanvas"></canvas></div>
+  </section>
+
+  <section class="panel plan-timeline">
+    <div class="panel-head">
+      <h2>Timeline</h2>
+      <button id="planPlay" class="primary small">Pause</button>
+      <button id="planRestart" class="ghost small">Restart</button>
+      <select id="planSpeed" class="small-select">
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1x</option>
+        <option value="2">2x</option>
+        <option value="4">4x</option>
+      </select>
+      <label class="check"><input id="planLoop" type="checkbox" checked> loop</label>
+      <span class="hint push-right">click or drag to jump in time</span>
+    </div>
+    <div class="timeline-wrap"><canvas id="timelineCanvas"></canvas></div>
+  </section>
+</main>
+
+<main id="pathsView" class="planner hidden">
+  <section class="panel plan-side">
+    <div class="panel-head"><h2>Path Visualizer</h2><span class="hint push-right">real follower, your tuning</span></div>
+    <div class="plan-form">
+      <label class="field-row">Name <input id="vName" class="v-text" type="text" spellcheck="false"></label>
+      <div class="plan-robot">
+        <div class="plan-robot-title"><span class="swatch" style="background:#22c55e"></span>Start
+          <select id="vStartPick" class="small-select push-right"></select></div>
+        <div class="v-grid">
+          <label>x <input id="vStartX" type="number" step="0.5"></label>
+          <label>y <input id="vStartY" type="number" step="0.5"></label>
+          <label>heading <input id="vStartH" type="number" step="5"></label>
+        </div>
+      </div>
+      <div id="vSegments" class="v-segments"></div>
+      <div class="v-add">
+        <button id="vAddLine">+ Line</button>
+        <button id="vAddCurve">+ Curve</button>
+        <select id="vAddTo" class="small-select"></select>
+      </div>
+    </div>
+    <div id="vResult" class="plan-score"><span class="parts">Draw a path to see it driven.</span></div>
+    <div id="vWarnings" class="plan-warnings"></div>
+    <div class="actions">
+      <button id="vCopy" class="primary">Copy Java</button>
+      <button id="vAuto" class="primary">Copy auto OpMode</button>
+      <button id="vRoute" title="Replace the selected segment by a path around the HIVE frame">Route around HIVE</button>
+      <button id="vSave">Save file</button>
+      <button id="vOpen">Open file</button>
+      <button id="vNew" class="ghost">New</button>
+      <input id="vFile" type="file" accept=".json,application/json" class="hidden">
+    </div>
+    <div class="v-options">
+      <label class="check">Snap <select id="vSnap" class="small-select">
+        <option value="0">off</option><option value="0.5">0.5 in</option><option value="1" selected>1 in</option><option value="2">2 in</option>
+      </select></label>
+      <label class="check">Alliance <select id="vAlliance" class="small-select"><option>RED</option><option>BLUE</option></select></label>
+      <label class="check"><input id="vGhosts" type="checkbox" checked> robot footprints</label>
+      <label class="check" title="Draw where the robot really drove in the match log open in the Logs tab"><input id="vOverlay" type="checkbox"> match log</label>
+    </div>
+    <div class="hint plan-hint">Double-click the field to add a line there. Drag any point. Scroll over an end point
+      to turn its heading. Delete removes the selected segment. Markers run during a segment (spin up, intake);
+      actions run after it (shoot, pickup, wait): "Copy auto OpMode" turns it all into a complete autonomous.</div>
+  </section>
+
+  <section class="panel plan-field">
+    <div class="panel-head">
+      <h2>Field</h2>
+      <span id="vClock" class="plan-clock mono">0.0 s</span>
+      <span id="vNow" class="muted"></span>
+      <span id="vBusy" class="busy hidden">simulating&hellip;</span>
+      <span id="vCursor" class="mono muted push-right"></span>
+    </div>
+    <div id="vFieldWrap" class="field-wrap"><canvas id="vCanvas"></canvas></div>
+  </section>
+
+  <section class="panel plan-timeline">
+    <div class="panel-head">
+      <h2>Drive</h2>
+      <button id="vPlay" class="primary small">Play</button>
+      <button id="vRestart" class="ghost small">Restart</button>
+      <select id="vSpeed" class="small-select">
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1x</option>
+        <option value="2">2x</option>
+      </select>
+      <label class="check"><input id="vLoop" type="checkbox" checked> loop</label>
+      <span class="hint push-right">click or drag to jump in time</span>
+    </div>
+    <div class="timeline-wrap"><canvas id="vTimeline"></canvas></div>
+  </section>
+</main>
+
+<main id="logsView" class="planner hidden">
+  <section class="panel plan-side">
+    <div class="panel-head"><h2>Match logs</h2><span class="hint push-right">every OpMode run is recorded</span></div>
+    <div class="actions">
+      <button id="logRefresh">Refresh</button>
+      <button id="logOpen">Open file</button>
+      <input id="logFile" type="file" accept=".baygolog,text/plain" class="hidden">
+    </div>
+    <div id="logList" class="log-list"></div>
+    <div id="logInfo" class="plan-score"><span class="parts">Pick a log to replay it.</span></div>
+    <div class="panel-head"><h2>Values</h2><span class="hint push-right">click a number to graph it</span></div>
+    <div id="logValues" class="values log-values"></div>
+  </section>
+
+  <section class="panel plan-field">
+    <div class="panel-head">
+      <h2>Field</h2>
+      <span id="logClock" class="plan-clock mono">0.0 s</span>
+      <span id="logNow" class="muted"></span>
+      <span id="logCursor" class="mono muted push-right"></span>
+    </div>
+    <div id="logFieldWrap" class="field-wrap"><canvas id="logCanvas"></canvas></div>
+  </section>
+
+  <section class="panel plan-timeline">
+    <div class="panel-head">
+      <h2>Replay</h2>
+      <button id="logPlay" class="primary small">Play</button>
+      <button id="logRestart" class="ghost small">Restart</button>
+      <select id="logSpeed" class="small-select">
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1x</option>
+        <option value="2">2x</option>
+        <option value="4">4x</option>
+      </select>
+      <button id="logDownload" class="ghost small">Download</button>
+      <div id="logLegend" class="legend inline-legend"></div>
+      <span class="hint push-right">click or drag to jump in time</span>
+    </div>
+    <div class="timeline-wrap"><canvas id="logTimeline"></canvas></div>
+  </section>
+</main>
+
+<main id="practiceView" class="planner hidden">
+  <section class="panel plan-side">
+    <div class="panel-head"><h2>Driver practice</h2><span class="hint push-right">real BAYGO driving, simulated R2</span></div>
+    <div class="plan-form">
+      <label class="field-row">Alliance <select id="prAlliance"><option>RED</option><option>BLUE</option></select></label>
+      <label class="field-row" title="Off: the field looks like every other tab and the sticks follow the screen (up = up). On: the field turns so your alliance wall is at the bottom and the sticks drive like at the driver station.">Driver's view <input type="checkbox" id="prDriverView"></label>
+      <label class="field-row" title="A robot of the other alliance drives at you, pushes for 3 s, backs off and comes again. Practice holding your spot with the spot lock (A / B / R3).">Defense robot <input type="checkbox" id="prDefense"></label>
+      <div class="actions">
+        <button id="prStart" class="primary">Start a 2:00 TeleOp</button>
+        <button id="prStop" class="ghost">Stop</button>
+      </div>
+      <div id="prPad" class="pad-status">No gamepad yet: plug one into this laptop and press a button, or use the keyboard.</div>
+    </div>
+    <div class="keys">
+      <div class="keys-title">Gamepad (same as gamepad1 + shooter)</div>
+      <div class="keys-wide">Stick up drives up the screen, left drives left.</div>
+      <div><b>Left stick</b> drive</div><div><b>Right stick</b> turn</div>
+      <div><b>LB</b> flywheel on/off (tap)</div><div><b>RT</b> shoot</div>
+      <div><b>LT</b> intake (at a FLOWER)</div><div><b>RB</b> slow</div>
+      <div><b>A</b> shooting spot + lock</div><div><b>B</b> PARK + lock</div>
+      <div><b>R3</b> lock right here</div><div><b>Same button</b> release</div>
+      <div><b>X</b> HIVE tipped</div><div><b>Y</b> aim the chassis</div>
+      <div><b>D-pad</b> snap heading</div><div><b>Back</b> field-centric</div>
+      <div class="keys-wide"><b>Hold LB + a spot button</b>: that spot becomes right here (Save on the Tuning tab keeps it)</div>
+      <div class="keys-wide">Spot buttons now: <b id="prSpotButtons">A SHOOTING | B PARK | R3 HERE</b></div>
+      <div class="keys-title">Keyboard</div>
+      <div><b>W A S D</b> drive</div><div><b>Q E</b> turn</div>
+      <div><b>R</b> flywheel</div><div><b>Space</b> shoot</div>
+      <div><b>F</b> intake</div><div><b>Shift</b> slow</div>
+      <div><b>1</b> A (shooting spot)</div><div><b>2</b> B (PARK)</div>
+      <div><b>6</b> R3 (lock here)</div><div><b>5</b> L3</div>
+      <div><b>3</b> HIVE tipped</div><div><b>4</b> aim chassis</div>
+      <div><b>Arrows</b> snap heading</div><div><b>G</b> field-centric</div>
+      <div class="keys-wide"><b>Hold T + 1 / 2 / 5 / 6</b>: teach that spot right here</div>
+    </div>
+  </section>
+
+  <section class="panel plan-field">
+    <div class="panel-head">
+      <h2>Field</h2>
+      <span id="prClock" class="plan-clock mono">2:00</span>
+      <span id="prMessage" class="muted"></span>
+    </div>
+    <div id="prFieldWrap" class="field-wrap"><canvas id="prCanvas" tabindex="0"></canvas></div>
+  </section>
+
+  <section class="panel plan-timeline">
+    <div class="panel-head"><h2>Match</h2><span class="hint push-right">the robot code is the real BaygoRobot.drive, only the robot is simulated</span></div>
+    <div id="prHud" class="hud"></div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head"><h3 id="modalTitle"></h3><button id="modalClose" class="ghost">Close</button></div>
+    <textarea id="modalText" class="mono" readonly></textarea>
+    <div class="modal-actions"><button id="modalCopy" class="primary">Copy</button></div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+  // Shows a script problem on screen instead of failing silently.
+  window.addEventListener('error', function (event) {
+    var message = (event.message || 'unknown error') + ' (line ' + (event.lineno || '?') + ')';
+    document.documentElement.setAttribute('data-error', message);
+    var toast = document.getElementById('toast');
+    toast.textContent = 'Dashboard error: ' + message;
+    toast.className = 'toast show bad';
+  });
+</script>
+<script src="/app.js"></script>
+</body>
+</html>

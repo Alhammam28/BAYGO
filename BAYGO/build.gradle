@@ -1,0 +1,25 @@
+apply plugin: 'com.android.library'
+
+android {
+    namespace = 'com.baymax.baygo'
+    compileSdkVersion 30
+
+    defaultConfig {
+        minSdkVersion 24
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    // TeamCode already ships the FTC SDK; BAYGO only compiles against it.
+    compileOnly 'org.firstinspires.ftc:RobotCore:12.0.0'
+    compileOnly 'org.firstinspires.ftc:Hardware:12.0.0'
+
+    // Tests compile against the same SDK types (Gamepad) but never need them at run time.
+    testCompileOnly 'org.firstinspires.ftc:RobotCore:12.0.0'
+    testImplementation 'junit:junit:4.13.2'
+}

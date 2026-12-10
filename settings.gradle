@@ -1,0 +1,13 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'BAYGO'
+
+include ':FtcRobotController'
+include ':TeamCode'
+include ':BAYGO'

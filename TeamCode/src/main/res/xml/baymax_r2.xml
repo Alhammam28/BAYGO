@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<!--
+    BAYMAX R2 robot configuration for BAYGO, made from the R2 CAD.
+    Names match BaygoConfig.Names. Driver Station: Configure Robot, pick "BAYMAX R2", Activate.
+
+    Control Hub                          Expansion Hub (RS485, address 2)
+      motor 0  frontLeft   435 rpm         motor 0  flywheel  goBILDA 5000 bare motor (83 head)
+      motor 1  backLeft    435 rpm         motor 1  turret    1620 rpm, 14T to 139T ring (84)
+      motor 2  frontRight  435 rpm         motor 2  kicker    1620 rpm, rear Gecko kicker (100)
+      motor 3  backRight   435 rpm         motor 3  intake    front roller + collection rows (97, 98)
+      servo 0  gate        goBILDA 2000 ball stop (99)
+      I2C bus 1  pinpoint  goBILDA Pinpoint V2
+-->
+<Robot type="FirstInspires-FTC" name="BAYMAX R2">
+    <LynxUsbDevice name="Control Hub Portal" serialNumber="(embedded)" parentModuleAddress="173">
+        <LynxModule name="Expansion Hub 2" port="2">
+            <goBILDA5202SeriesMotor name="flywheel" port="0" />
+            <goBILDA5202SeriesMotor name="turret" port="1" />
+            <goBILDA5202SeriesMotor name="kicker" port="2" />
+            <goBILDA5202SeriesMotor name="intake" port="3" />
+        </LynxModule>
+        <LynxModule name="Control Hub" port="173">
+            <goBILDA5202SeriesMotor name="frontLeft" port="0" />
+            <goBILDA5202SeriesMotor name="backLeft" port="1" />
+            <goBILDA5202SeriesMotor name="frontRight" port="2" />
+            <goBILDA5202SeriesMotor name="backRight" port="3" />
+            <Servo name="gate" port="0" />
+            <goBILDAPinpoint name="pinpoint" port="0" bus="1" />
+        </LynxModule>
+    </LynxUsbDevice>
+</Robot>
