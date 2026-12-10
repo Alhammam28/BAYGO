@@ -7,6 +7,9 @@ import com.baymax.baygo.drive.MecanumConstants;
 import com.baymax.baygo.drive.MecanumDrivetrain;
 import com.baymax.baygo.follower.Follower;
 import com.baymax.baygo.follower.FollowerConstants;
+import com.baymax.baygo.hardware.MotorModel;
+import com.baymax.baygo.hardware.PartInfo;
+import com.baymax.baygo.hardware.ServoModel;
 import com.baymax.baygo.localization.PinpointConstants;
 import com.baymax.baygo.localization.PinpointLocalizer;
 import com.baymax.baygo.mechanisms.Flywheel;
@@ -35,7 +38,9 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * BAYMAX R2 settings for BAYGO. Everything here can also be changed live from the BAYGO Dashboard
@@ -71,6 +76,7 @@ public final class BaygoConfig {
             .backLeft(Names.BACK_LEFT, DcMotorSimple.Direction.REVERSE)
             .frontRight(Names.FRONT_RIGHT, DcMotorSimple.Direction.FORWARD)
             .backRight(Names.BACK_RIGHT, DcMotorSimple.Direction.FORWARD)
+            .motors(MotorModel.GOBILDA_435_RPM, 104 / 25.4, 1)   // 435 rpm Yellow Jackets on 104 mm GripForce wheels
             .strafeMultiplier(1.2);                  // "BAYGO 3 - Velocity Tuner"
 
     /**
@@ -135,14 +141,17 @@ public final class BaygoConfig {
      */
     public static final Flywheel.Config FLYWHEEL = new Flywheel.Config()
             .motors(Names.FLYWHEEL)
-            .ticksPerRevolution(28)
+            .model(MotorModel.GOBILDA_6000_RPM)     // bare 6000 rpm motor: 28 ticks per turn
             .readyTolerance(75)
             .gains(1.0 / 5800, 0.03, 0.0006, 0, 0);
 
-    /** 1620 rpm Yellow Jacket (103.8 ticks per output turn), 14T pinion on the 139T ring (84C/84D). */
+    /**
+     * 1620 rpm Yellow Jacket (103.8 ticks per output turn), 14T pinion on the 139T ring (84C/84D).
+     * Set the real travel limits by hand with "BAYGO 14 - Zero & Limits" (saved on the robot).
+     */
     public static final Turret.Config TURRET = new Turret.Config()
             .motor(Names.TURRET, DcMotorSimple.Direction.FORWARD)
-            .ticksPerTurretRevolution(103.8 * 139.0 / 14.0)
+            .model(MotorModel.GOBILDA_1620_RPM, 14.0 / 139.0)
             .limits(Math.toRadians(-180), Math.toRadians(180));
 
     /**
@@ -152,7 +161,7 @@ public final class BaygoConfig {
      */
     public static final VelocityMechanism.Config INTAKE = new VelocityMechanism.Config()
             .motor(Names.INTAKE, DcMotorSimple.Direction.FORWARD)
-            .ticks(145.1, 1)                        // goBILDA 1150 rpm: change if R2's intake motor differs
+            .model(MotorModel.GOBILDA_1150_RPM, 1)  // assumed 1150 rpm: change if R2's intake motor differs
             .power(1.0)                             // run(1) = full power
             .feedforward(0.03, 1.0 / 1150, 0)
             .pid(0.002, 0, 0)
@@ -161,7 +170,7 @@ public final class BaygoConfig {
     /** Rear Gecko kicker (100), 1620 rpm motor. POWER like before; VELOCITY holds runRpm. */
     public static final VelocityMechanism.Config KICKER = new VelocityMechanism.Config()
             .motor(Names.KICKER, DcMotorSimple.Direction.FORWARD)
-            .ticks(103.8, 1)
+            .model(MotorModel.GOBILDA_1620_RPM, 1)
             .power(1.0)
             .feedforward(0.03, 1.0 / 1620, 0)
             .pid(0.002, 0, 0)
@@ -171,10 +180,10 @@ public final class BaygoConfig {
      * A slide or lift (R2 has none: this is ready for when you add one). Put the motor names here,
      * or type them on the dashboard (Slide/motors/motor1/name, motor2...) and restart the OpMode.
      * Example for two 312 rpm motors on a 1.5 in spool, the right one mounted mirrored:
-     * .motor("slideLeft").motor("slideRight", true).spool(537.7, 1, 1.5).limits(0, 30).elevator(0.1)
+     * .motor("slideLeft").motor("slideRight", true).spool(MotorModel.GOBILDA_312_RPM, 1, 1.5).limits(0, 30)
      */
     public static final PositionMechanism.Config SLIDE = new PositionMechanism.Config()
-            .spool(537.7, 1, 1.5)
+            .spool(MotorModel.GOBILDA_312_RPM, 1, 1.5)
             .limits(0, 30)
             .pidf(0.15, 0, 0.008, 0.03)
             .elevator(0.1)
@@ -230,33 +239,74 @@ public final class BaygoConfig {
                 FOLLOWER);
     }
 
-    /** Puts every setting on the BAYGO Dashboard. Safe to call again (BaygoDashboardSetup calls it). */
+    /**
+     * Puts every setting on the BAYGO Dashboard, in sections, and the robot's motors and servos on
+     * its Hardware tab. Safe to call again (BaygoDashboardSetup calls it). Group names are the
+     * saved values' ids: keep them when you move things around.
+     */
     public static void registerTuning() {
+        // Drive and localization
         BaygoDashboard.tune("Follower", "BaygoConfig.FOLLOWER", FOLLOWER);
+        BaygoDashboard.tune("Drive", "BaygoConfig.DRIVE", DRIVE);
+        BaygoDashboard.tune("Localization", "BaygoConfig.PINPOINT", PINPOINT);
+        // Driver controls (spot lock, chips, BAYMAX)
+        BaygoDashboard.tune("Controls", "BaygoConfig.CONTROLS", CONTROLS);
+        BaygoDashboard.tune("Operator", "BaygoConfig.OPERATOR", OPERATOR);
+        // Mechanisms
         BaygoDashboard.tune("Flywheel", "BaygoConfig.FLYWHEEL", FLYWHEEL);
         BaygoDashboard.tune("Turret", "BaygoConfig.TURRET", TURRET);
         BaygoDashboard.tune("Intake", "BaygoConfig.INTAKE", INTAKE);
         BaygoDashboard.tune("Kicker", "BaygoConfig.KICKER", KICKER);
         BaygoDashboard.tune("Slide", "BaygoConfig.SLIDE", SLIDE);
+        BaygoDashboard.tune("IntakeGuard", "BaygoConfig.INTAKE_GUARD", INTAKE_GUARD);
+        BaygoDashboard.tune("KickerGuard", "BaygoConfig.KICKER_GUARD", KICKER_GUARD);
+        // Shooting
         BaygoDashboard.tuneStatics("Shooter", "Shooter", Shooter.class);
         BaygoDashboard.tune("Shot", "BaygoConfig.SHOT", SHOT);
         registerShotTable();
-        BaygoDashboard.tune("Controls", "BaygoConfig.CONTROLS", CONTROLS);
-        BaygoDashboard.tune("Operator", "BaygoConfig.OPERATOR", OPERATOR);
-        BaygoDashboard.tune("Auto", "BaygoConfig.AUTO", AUTO);
-        BaygoDashboard.tune("Spots", "BioBuzz.SPOTS", BioBuzz.SPOTS);
-        BaygoDashboard.tune("Drive", "BaygoConfig.DRIVE", DRIVE);
-        BaygoDashboard.tune("Localization", "BaygoConfig.PINPOINT", PINPOINT);
         BaygoDashboard.tune("Readiness", "BaygoConfig.READY", READY);
         BaygoDashboard.tune("ShotCounter", "BaygoConfig.SHOT_COUNTER", SHOT_COUNTER);
-        BaygoDashboard.tune("IntakeGuard", "BaygoConfig.INTAKE_GUARD", INTAKE_GUARD);
-        BaygoDashboard.tune("KickerGuard", "BaygoConfig.KICKER_GUARD", KICKER_GUARD);
+        // Autonomous
+        BaygoDashboard.tune("Auto", "BaygoConfig.AUTO", AUTO);
+        BaygoDashboard.tune("Spots", "BioBuzz.SPOTS", BioBuzz.SPOTS);
+        // Vision
         BaygoDashboard.tune("Camera", "BaygoConfig.CAMERA", CAMERA);
         BaygoDashboard.tune("Tags", "BaygoConfig.TAGS", TAGS);
         BaygoDashboard.tune("TagFix", "BaygoConfig.TAG_FIX", TAG_FIX);
         BaygoDashboard.tuneStatics("Vision", "RobotVision", RobotVision.class);
+        // Simulation
         BaygoDashboard.tune("Simulator", "BaygoConfig.SIM", SIM);
+
+        BaygoDashboard.section("Drive and localization", "Follower", "Drive", "Localization");
+        BaygoDashboard.section("Driver controls", "Controls", "Operator");
+        BaygoDashboard.section("Mechanisms", "Flywheel", "Turret", "Intake", "Kicker", "Slide", "IntakeGuard", "KickerGuard");
+        BaygoDashboard.section("Shooting", "Shooter", "Shot", "Readiness", "ShotCounter");
+        BaygoDashboard.section("Autonomous", "Auto", "Spots");
+        BaygoDashboard.section("Vision", "Camera", "Tags", "TagFix", "Vision");
+        BaygoDashboard.section("Simulation", "Simulator");
+
+        BaygoDashboard.part("Drive", DRIVE);
+        BaygoDashboard.part("Flywheel", FLYWHEEL);
+        BaygoDashboard.part("Turret", TURRET);
+        BaygoDashboard.part("Intake", INTAKE);
+        BaygoDashboard.part("Kicker", KICKER);
+        BaygoDashboard.part("Slide (not on R2 yet)", SLIDE);
+        BaygoDashboard.part("Gate", GATE_INFO);
     }
+
+    /** The gate servo (99): a goBILDA 2000 series servo; positions in Shooter.gateOpen / gateClosed. */
+    public static final ServoModel GATE_SERVO = ServoModel.GOBILDA_TORQUE;
+
+    private static final PartInfo GATE_INFO = () -> {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("servo", GATE_SERVO.label + " (check which 2000 series servo R2 has)");
+        info.put("travel", String.format(Locale.US, "%.0f deg over %.0f to %.0f us", GATE_SERVO.rangeDegrees,
+                GATE_SERVO.pulseMinUs, GATE_SERVO.pulseMaxUs));
+        info.put("speed (6 V)", String.format(Locale.US, "%.2f s per 60 deg", GATE_SERVO.secondsPer60));
+        info.put("torque (6 V)", String.format(Locale.US, "%.1f kg cm", GATE_SERVO.torqueKgCm));
+        info.put("open / closed", String.format(Locale.US, "%.3f / %.3f (BAYGO 14 sets them)", Shooter.gateOpen, Shooter.gateClosed));
+        return info;
+    };
 
     /** The dashboard's Auto Planner with these settings (the plan changes as they are tuned). */
     public static BioBuzzPlanner planner() {

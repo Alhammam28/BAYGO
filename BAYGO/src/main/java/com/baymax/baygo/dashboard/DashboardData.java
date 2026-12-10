@@ -55,6 +55,8 @@ final class DashboardData {
     private Map<String, Object> care;
     /** Fist bumps so far: the page plays "Ba-la-la-la-la" each time this goes up. */
     private int fistBumps;
+    /** Buttons the running OpMode offers on the page ({group, name, help}). */
+    private final List<Map<String, Object>> actions = new ArrayList<>();
     private String opMode = "";
     private String opModeState = "IDLE";
     private int version;
@@ -170,6 +172,39 @@ final class DashboardData {
         version++;
     }
 
+    synchronized void action(String group, String name, String help) {
+        for (Map<String, Object> action : actions) {
+            if (name.equals(action.get("name"))) {
+                action.put("group", group);
+                action.put("help", help);
+                version++;
+                return;
+            }
+        }
+        Map<String, Object> action = new LinkedHashMap<>();
+        action.put("group", group);
+        action.put("name", name);
+        action.put("help", help == null ? "" : help);
+        actions.add(action);
+        version++;
+    }
+
+    synchronized boolean hasAction(String name) {
+        for (Map<String, Object> action : actions) {
+            if (name.equals(action.get("name"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    synchronized void clearActions() {
+        if (!actions.isEmpty()) {
+            actions.clear();
+            version++;
+        }
+    }
+
     synchronized void opMode(String name, String state) {
         opMode = name;
         opModeState = state;
@@ -224,6 +259,13 @@ final class DashboardData {
         packet.put("checklist", checks);
         if (care != null) {
             packet.put("care", care);
+        }
+        if (!actions.isEmpty()) {
+            List<Map<String, Object>> copy = new ArrayList<>();
+            for (Map<String, Object> action : actions) {
+                copy.add(new LinkedHashMap<>(action));
+            }
+            packet.put("actions", copy);
         }
         packet.put("fistBumps", fistBumps);
         if (includeLog) {

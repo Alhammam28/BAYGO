@@ -24,6 +24,7 @@
     <button id="tabPaths" class="tab hidden">Visualizer</button>
     <button id="tabLogs" class="tab">Logs</button>
     <button id="tabPractice" class="tab hidden">Practice</button>
+    <button id="tabHardware" class="tab">Hardware</button>
   </nav>
   <button id="baymaxButton" class="baymax-button sleeping" type="button" title="BAYMAX, your robot's healthcare companion (click, or type &quot;ow&quot;)">
     <svg class="bm-face" viewBox="0 0 64 44" aria-hidden="true"><ellipse class="bm-armor" cx="32" cy="22" rx="30" ry="20"/><ellipse class="bm-skin" cx="32" cy="22" rx="27" ry="17.5"/><g class="bm-eyes"><line class="bm-line" x1="19" y1="21" x2="45" y2="21"/><ellipse class="bm-eye" cx="19" cy="21" rx="4.6" ry="4.6"/><ellipse class="bm-eye" cx="45" cy="21" rx="4.6" ry="4.6"/></g></svg>
@@ -332,6 +333,26 @@
   <section class="panel plan-timeline">
     <div class="panel-head"><h2>Match</h2><span class="hint push-right">the robot code is the real BaygoRobot.drive, only the robot is simulated</span></div>
     <div id="prHud" class="hud"></div>
+  </section>
+</main>
+
+<main id="hardwareView" class="hardware hidden">
+  <section class="panel hw-robot">
+    <div class="panel-head"><h2>On this robot</h2><span class="hint push-right">motors, gearboxes and servos in the config (live)</span></div>
+    <div id="hwParts" class="hw-parts"></div>
+  </section>
+  <section class="panel hw-catalog">
+    <div class="panel-head">
+      <h2>Catalog</h2>
+      <div id="hwBrands" class="presets"></div>
+      <span class="hint push-right">makers' specs, 12 V motors, 6 V servos</span>
+    </div>
+    <div class="hw-tables">
+      <div id="hwMotorsTitle" class="hw-title">Motors and gearboxes <span class="hint">(pick one as motorModel in Tuning)</span></div>
+      <table id="hwMotors" class="hw-table"></table>
+      <div id="hwServosTitle" class="hw-title">Servos <span class="hint">(pick one as model in a ServoMechanism)</span></div>
+      <table id="hwServos" class="hw-table"></table>
+    </div>
   </section>
 </main>
 

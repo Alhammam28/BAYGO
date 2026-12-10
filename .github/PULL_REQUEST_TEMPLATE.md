@@ -1,9 +1,10 @@
 <!-- BAYGO pull request -->
 
-**وش يسوي هالتعديل؟ · What does this change?**
+**What does this change?**
 
 
-**الاختبارات · Tests**
+**Tests**
 
 - [ ] `gradlew :BAYGO:testDebugUnitTest :TeamCode:assembleDebug` passes
 - [ ] New behavior has a simulation test
+- [ ] Everything is written in English (`EnglishOnlyTest` passes)

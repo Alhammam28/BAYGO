@@ -117,6 +117,9 @@ public final class FtcMotors {
             DcMotor.RunMode mode = motor.getMode();
             motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
             motor.setMode(mode == DcMotor.RunMode.STOP_AND_RESET_ENCODER ? DcMotor.RunMode.RUN_WITHOUT_ENCODER : mode);
+            // With AUTO bulk caching this read may still be the cached count from before the reset;
+            // it uses up that cached value, so the next read (MotorGroup sets its zero) is a fresh one.
+            motor.getCurrentPosition();
         }
 
         public DcMotorEx getMotor() {

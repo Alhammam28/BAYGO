@@ -5,10 +5,14 @@ import com.baymax.baygo.dashboard.Tune;
 import com.baymax.baygo.geometry.MathUtil;
 import com.baymax.baygo.hardware.FtcMotors;
 import com.baymax.baygo.hardware.MotorGroup;
+import com.baymax.baygo.hardware.MotorModel;
+import com.baymax.baygo.hardware.PartInfo;
 import com.baymax.baygo.hardware.VoltageSource;
 import com.baymax.baygo.util.Clock;
 
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Speed control for anything that spins: a shooter, an intake, a kicker, a conveyor. One or more
@@ -32,9 +36,11 @@ public class VelocityMechanism {
         VELOCITY
     }
 
-    public static class Config {
+    public static class Config implements PartInfo {
         public final MotorGroup.Config motors = new MotorGroup.Config();
-        @Tune(min = 1, help = "Encoder ticks per motor turn (goBILDA: 28 bare, 145.1 for 1150 rpm, 103.8 for 1620 rpm, 537.7 for 312 rpm)")
+        @Tune(help = "The motor and its gearbox (CUSTOM: type ticksPerRevolution yourself)")
+        public MotorModel motorModel = MotorModel.CUSTOM;
+        @Tune(min = 1, help = "Encoder ticks per motor turn (set from motorModel unless CUSTOM; goBILDA: 28 bare, 145.1 for 1150 rpm, 103.8 for 1620 rpm)")
         public double ticksPerRevolution = 28;
         @Tune(min = 0.01, help = "Output turns per motor turn (1 = direct drive)")
         public double gearRatio = 1;
@@ -93,9 +99,47 @@ public class VelocityMechanism {
 
         /** Encoder ticks per motor turn and output turns per motor turn. */
         public Config ticks(double ticksPerMotorTurn, double outputTurnsPerMotorTurn) {
+            motorModel = MotorModel.CUSTOM;
             ticksPerRevolution = ticksPerMotorTurn;
             gearRatio = outputTurnsPerMotorTurn;
             return this;
+        }
+
+        /**
+         * A motor from the list and the gearing after it (output turns per motor turn, 1 = direct):
+         * sets the ticks and a starting kV (1 / top speed at the output).
+         */
+        public Config model(MotorModel model, double outputTurnsPerMotorTurn) {
+            motorModel = model;
+            gearRatio = outputTurnsPerMotorTurn;
+            applyModel();
+            if (!model.isCustom()) {
+                kV = model.kV(outputTurnsPerMotorTurn);
+            }
+            return this;
+        }
+
+        /** Takes ticksPerRevolution from the motor model (nothing for CUSTOM). */
+        public void applyModel() {
+            if (motorModel != null && !motorModel.isCustom()) {
+                ticksPerRevolution = motorModel.ticksPerRevolution;
+            }
+        }
+
+        @Override
+        public Map<String, Object> partInfo() {
+            Map<String, Object> info = new LinkedHashMap<>();
+            MotorModel model = motorModel == null ? MotorModel.CUSTOM : motorModel;
+            info.put("motor", model.isCustom() ? "custom" : model.label);
+            info.put("ticks per motor turn", String.format(Locale.US, "%.1f", ticksPerRevolution));
+            info.put("gearing after the motor", String.format(Locale.US, "%.2f : 1", 1 / gearRatio));
+            if (!model.isCustom()) {
+                info.put("top speed at the output", String.format(Locale.US, "%.0f rpm", model.freeRpm * gearRatio));
+                info.put("starting kV", String.format(Locale.US, "%.6f", model.kV(gearRatio)));
+            }
+            info.put("control", control.name());
+            info.put("motors", motors.namesText());
+            return info;
         }
 
         /** Plain power: run(1) sends {@code power}. */
@@ -178,6 +222,7 @@ public class VelocityMechanism {
     public VelocityMechanism(MotorGroup motors, Config config, Clock clock, VoltageSource battery) {
         this.motors = motors;
         this.config = config;
+        config.applyModel();
         this.clock = clock;
         this.battery = battery == null ? VoltageSource.NOMINAL : battery;
     }
@@ -235,6 +280,7 @@ public class VelocityMechanism {
         double now = clock.seconds();
         double dt = Double.isNaN(lastTime) ? 0.02 : MathUtil.clamp(now - lastTime, 1e-3, 0.1);
         lastTime = now;
+        config.applyModel();
         if (!motors.isAvailable()) {
             return;
         }

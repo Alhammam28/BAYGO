@@ -6,11 +6,17 @@ import com.baymax.baygo.dashboard.Tune;
 import com.baymax.baygo.geometry.MathUtil;
 import com.baymax.baygo.hardware.FtcMotors;
 import com.baymax.baygo.hardware.MotorGroup;
+import com.baymax.baygo.hardware.MotorModel;
+import com.baymax.baygo.hardware.PartInfo;
 import com.baymax.baygo.hardware.VoltageSource;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Flywheel speed control in RPM, with one or more motors (each with its own direction, flippable
@@ -27,10 +33,12 @@ public class Flywheel {
         HUB
     }
 
-    public static class Config {
+    public static class Config implements PartInfo {
         /** The flywheel motors: up to 4, each with its own direction. */
         public final MotorGroup.Config motors = new MotorGroup.Config().motor("flywheel").brake(false);
-        @Tune(live = false, help = "Encoder ticks per motor turn (goBILDA 5000-series bare motor: 28)")
+        @Tune(help = "The motor and its gearbox (CUSTOM: type ticksPerRevolution yourself)")
+        public MotorModel motorModel = MotorModel.CUSTOM;
+        @Tune(live = false, help = "Encoder ticks per motor turn (set from motorModel unless CUSTOM; goBILDA bare motor: 28)")
         public double ticksPerRevolution = 28;
         @Tune(help = "Flywheel turns per motor turn (1 for direct drive)")
         public double gearRatio = 1;
@@ -87,8 +95,38 @@ public class Flywheel {
         }
 
         public Config ticksPerRevolution(double ticks) {
+            motorModel = MotorModel.CUSTOM;
             ticksPerRevolution = ticks;
             return this;
+        }
+
+        /** A motor from the list (sets the ticks; kV stays as given in gains(...)). */
+        public Config model(MotorModel model) {
+            motorModel = model;
+            applyModel();
+            return this;
+        }
+
+        /** Takes ticksPerRevolution from the motor model (nothing for CUSTOM). */
+        public void applyModel() {
+            if (motorModel != null && !motorModel.isCustom()) {
+                ticksPerRevolution = motorModel.ticksPerRevolution;
+            }
+        }
+
+        @Override
+        public Map<String, Object> partInfo() {
+            Map<String, Object> info = new LinkedHashMap<>();
+            MotorModel model = motorModel == null ? MotorModel.CUSTOM : motorModel;
+            info.put("motor", model.isCustom() ? "custom" : model.label);
+            info.put("ticks per motor turn", String.format(Locale.US, "%.1f", ticksPerRevolution));
+            info.put("gearing to the wheel", String.format(Locale.US, "%.2f : 1", 1 / gearRatio));
+            if (!model.isCustom()) {
+                info.put("top speed of the wheel", String.format(Locale.US, "%.0f rpm", model.freeRpm * gearRatio));
+            }
+            info.put("kV now", String.format(Locale.US, "%.6f (1 / %.0f rpm)", kV, kV > 0 ? 1 / kV : 0));
+            info.put("motors", motors.namesText());
+            return info;
         }
 
         public Config gearRatio(double ratio) {
@@ -134,6 +172,7 @@ public class Flywheel {
 
     public Flywheel(HardwareMap hardwareMap, Config config) {
         this.config = config;
+        config.applyModel();
         motors = FtcMotors.group(hardwareMap, config.motors);
         battery = FtcMotors.battery(hardwareMap);
         applyMode();

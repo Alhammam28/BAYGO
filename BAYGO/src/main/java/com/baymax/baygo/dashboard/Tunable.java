@@ -29,6 +29,8 @@ public final class Tunable {
     private final Type type;
     private final Class<?> valueClass;
     private final String[] choices;
+    /** What the page shows for each choice: the constant's toString() (an enum can override it). */
+    private final String[] choiceLabels;
     private Accessor accessor;
     private Object defaultValue;
     private String label;
@@ -54,11 +56,14 @@ public final class Tunable {
         if (valueClass.isEnum()) {
             Object[] constants = valueClass.getEnumConstants();
             choices = new String[constants.length];
+            choiceLabels = new String[constants.length];
             for (int i = 0; i < constants.length; i++) {
                 choices[i] = ((Enum<?>) constants[i]).name();
+                choiceLabels[i] = String.valueOf(constants[i]);
             }
         } else {
             choices = new String[0];
+            choiceLabels = choices;
         }
         this.defaultValue = accessor.get();
     }
@@ -299,6 +304,9 @@ public final class Tunable {
         }
         if (choices.length > 0) {
             map.put("choices", choices);
+            if (!java.util.Arrays.equals(choices, choiceLabels)) {
+                map.put("choiceLabels", choiceLabels);
+            }
         }
         return map;
     }

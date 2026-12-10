@@ -5,45 +5,46 @@
 <h1 align="center">BAYGO</h1>
 
 <p align="center">
-  <b>مكتبة FTC من فريق BAYMAX Robotics Team · FTC #38501 · مصراتة، ليبيا</b><br>
-  مسارات وأوتو وتيلي أوب وداشبورد وتطبيق للابتوب، جاهزة لموسم <b>BIOBUZZ 2026-2027</b>
+  <b>An FTC library by BAYMAX Robotics Team · FTC #38501 · Misrata, Libya</b><br>
+  Paths, autonomous, TeleOp, a live dashboard and a laptop app, ready for <b>BIOBUZZ 2026-2027</b>
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>تحميل تطبيق الداشبورد (Windows)</b></a> ·
-  <a href="BAYGO/README.md">الشرح الكامل</a> ·
-  <a href="BAYGO/STRATEGY.md">استراتيجية BIOBUZZ</a> ·
-  <a href="#english">English</a>
+  <a href="../../releases/latest"><b>Download the dashboard app (Windows)</b></a> ·
+  <a href="BAYGO/README.md">Full documentation</a> ·
+  <a href="BAYGO/STRATEGY.md">BIOBUZZ strategy</a>
 </p>
 
 ---
 
-تستدعي الدالة اللي تبيها، وتعطيها المعلومة اللي تحتاجها بس، وهي تسوي الباقي. فكرتها مثل **Pedro Pathing**، بس مكتوبة من الصفر ومعها كل اللي يحتاجه الفريق في الموسم.
+Call the function you need, give it only what it needs to know, and it does the rest. The idea is the same as **Pedro Pathing**, but BAYGO is written from scratch and comes with everything a team needs for the season.
 
 ```java
 BaygoRobot robot = BaygoConfig.createRobot(hardwareMap, Alliance.RED);
 
-// كل لوب:
+// every loop:
 robot.update();
-double distance = robot.distanceToHive();    // المسافة لفتحة الـ CELL المرفوعة
-double turret = robot.turretAngleToHive();   // كم تلف التوريت
-double rpm = robot.flywheelSpeedForShot();   // سرعة الفلاي ويل لهالمسافة
-robot.drive(gamepad1, gamepad2);             // كل مزايا القيادة بسطر
+double distance = robot.distanceToHive();    // distance to the opening of the raised CELL
+double turret = robot.turretAngleToHive();   // how far to turn the turret
+double rpm = robot.flywheelSpeedForShot();   // flywheel speed for this distance
+robot.drive(gamepad1, gamepad2);             // every driving feature in one line
 robot.addTelemetry(telemetry);
 ```
 
-## وش فيها
+## What is inside
 
 | | |
 |---|---|
-| **مسارات وأوتو** | Follower بـ PIDF (ومرحلة ثانية دقيقة مثل الـ secondary حق Pedro)، فرملة محسوبة، يلف حول الـ HIVE لحاله، أوتو كامل لـ BIOBUZZ، وأوتو ترسمه بالماوس |
-| **التيلي أوب** | تصويب على الـ CELL المرفوعة، field-centric، و**"روح وثبّت"**: زر يودي الروبوت لمكان ويثبته مثل الصخر، وتعلّمه أماكن جديدة من الملعب |
-| **PIDF لكل ميكانزم** | سلايد وذراع وشوتر وإنتيك وكيكر، لين 4 موتورات لكل واحد، وكل موتور اتجاهه ينقلب من الداشبورد |
-| **ضبط تلقائي** | القاعدة، الفلاي ويل، التوريت، التثبيت، kG وkV والـ PID للميكانزمات، وفحص اتجاه الموتورات |
-| **BAYGO Dashboard** | تعديل كل القيم والروبوت شغال، رسومات، خريطة الموسم، Auto Planner، Visualizer، وتسجيل كل مباراة وإعادتها |
-| **تطبيق للابتوب** | نفس الداشبورد بدون روبوت، وتدريب السائقين بدراعة (مع روبوت دفاع يدفك) |
-| **أمان** | فلتر لقراءات الـ odometry الغلط، حماية الموتورات لو علقت، وفحص قبل المباراة (البطارية والأعطال) |
-| **وضع BAYMAX** | بايماكس يراقب الروبوت: **Ow!** مع كل تعليق أو صدمة، مقياس ألم 0-10 مع التشخيص والعلاج، حماية البطارية الضعيفة، شريحة **KARATE** للدفاع (تترك العصي ويثبت مكانه)، "Look for a new angle" لما ينسد الطريق، وfist bump لما يخلص الأوتو أو يركن |
+| **Paths and autonomous** | A PIDF Follower (with a fine second stage like Pedro's secondary PIDF), braking from the measured speed, paths that go around the HIVE by themselves, a complete BIOBUZZ auto, and autos drawn with the mouse |
+| **TeleOp** | Aiming at the raised CELL, field-centric driving, and **Spot Lock**: a button that drives the robot to a spot and holds it like a rock, with spots you can teach on the field |
+| **PIDF for every mechanism** | Slides, arms, shooters, intakes, kickers and servos, up to 4 motors each, every motor's direction flippable from the dashboard |
+| **Motors, gearboxes and servos** | A catalog of goBILDA Yellow Jacket motors, REV HD Hex (UltraPlanetary and spur) and Core Hex motors, and goBILDA, REV and Axon servos: pick a model and BAYGO works out the ticks, top speed, starting kV and torque |
+| **Zero and travel limits** | **BAYGO 14**: turn the turret by hand to the far right and press a button, then to the far left and press again; the zero and the ends are saved on the robot |
+| **Auto-tuning** | Drivetrain, flywheel, turret, Spot Lock, mechanism kG / kV / PID, and motor direction checks |
+| **BAYGO Dashboard** | Every value tunable while the robot runs, in neat sections, graphs, the season map, Auto Planner, Visualizer, match recording and replay, and a Hardware tab |
+| **Laptop app** | The same dashboard without a robot, plus driver practice with a gamepad (and a defense robot that pushes you) |
+| **Safety** | An odometry glitch filter, motor protection when something jams, and pre-match checks (battery and faults) |
+| **BAYMAX mode** | Baymax watches over the robot: an **Ow!** for every jam or shove, a 0-10 pain scale with diagnosis and treatment, low battery care, a **KARATE** chip for defense (let go of the sticks and it plants itself), "look for a new angle" when a spot is blocked, and a fist bump when the auto finishes or it parks |
 
 <table>
   <tr>
@@ -51,7 +52,7 @@ robot.addTelemetry(telemetry);
     <td><img src="BAYGO/docs/baygo_auto_planner.png" alt="Auto Planner"></td>
   </tr>
   <tr>
-    <td align="center">الداشبورد</td>
+    <td align="center">The dashboard</td>
     <td align="center">Auto Planner</td>
   </tr>
   <tr>
@@ -60,86 +61,77 @@ robot.addTelemetry(telemetry);
   </tr>
   <tr>
     <td align="center">Visualizer</td>
-    <td align="center">تدريب السائقين</td>
+    <td align="center">Driver practice</td>
+  </tr>
+  <tr>
+    <td><img src="BAYGO/docs/baygo_hardware.png" alt="Hardware tab"></td>
+    <td><img src="BAYGO/docs/baygo_zero_limits.png" alt="Zero and limits"></td>
+  </tr>
+  <tr>
+    <td align="center">Hardware tab: the robot's motors and the catalog</td>
+    <td align="center">BAYGO 14: zero and travel limits set by hand</td>
   </tr>
   <tr>
     <td><img src="BAYGO/docs/baygo_baymax.png" alt="BAYMAX"></td>
     <td><img src="BAYGO/docs/baygo_karate.png" alt="Karate stance"></td>
   </tr>
   <tr>
-    <td align="center">لوحة BAYMAX: مقياس الألم والتشخيص</td>
-    <td align="center">شريحة KARATE: الروبوت ثابت والدفاع يدفه</td>
+    <td align="center">The BAYMAX panel: pain scale and diagnosis</td>
+    <td align="center">The KARATE chip: the robot holds while the defense pushes</td>
   </tr>
 </table>
 
-## ابدأ
+## Getting started
 
-1. نزّل المشروع: **Code ← Download ZIP**، أو:
+1. Get the project: **Code → Download ZIP**, or:
    ```
    git clone https://github.com/Alhammam28/BAYGO.git
    ```
-2. افتح المجلد في **Android Studio** (Narwhal 3 Feature Drop أو أحدث)، وانتظر الـ Gradle sync.
-3. إعدادات الروبوت كلها في `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/baygo/BaygoConfig.java`: أسماء الموتورات واتجاهاتها والـ PIDF.
-4. وصّل الـ Control Hub، اختار **TeamCode**، واضغط **Run**.
-5. في الـ Driver Station شغّل أدوات الضبط بالترتيب، من **BAYGO 0 - Hardware Check** لين **BAYGO 13 - Mechanism Tuner**.
-6. الداشبورد: وصّل على واي فاي الروبوت وافتح **http://192.168.43.1:8099**.
+2. Open the folder in **Android Studio** (Narwhal 3 Feature Drop or newer) and wait for the Gradle sync.
+3. The robot's settings are all in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/baygo/BaygoConfig.java`: motor names and directions, motor and servo models, and the PIDF.
+4. Connect the Control Hub, choose **TeamCode** and press **Run**.
+5. On the Driver Station, run the tuning OpModes in order, from **BAYGO 0 - Hardware Check** to **BAYGO 14 - Zero & Limits**.
+6. The dashboard: join the robot's Wi-Fi and open **http://192.168.43.1:8099**.
 
-الشرح الكامل (بالعربي) في [`BAYGO/README.md`](BAYGO/README.md).
+The full documentation is in [`BAYGO/README.md`](BAYGO/README.md).
 
-## تستخدمها في مشروع FTC ثاني
+## Use it in another FTC project
 
-1. انسخ مجلد `BAYGO` لجذر مشروعك.
-2. في `settings.gradle`: `include ':BAYGO'`
-3. في `TeamCode/build.gradle`، داخل `dependencies`: `implementation project(':BAYGO')`
-4. انسخ `BaygoConfig.java` من هنا كبداية، وغيّر الأسماء والقيم حسب روبوتكم.
+1. Copy the `BAYGO` folder to the root of your project.
+2. In `settings.gradle`: `include ':BAYGO'`
+3. In `TeamCode/build.gradle`, inside `dependencies`: `implementation project(':BAYGO')`
+4. Copy `BaygoConfig.java` from here as a start, and change the names and values to your robot.
 
-## تطبيق الداشبورد للابتوب (Windows)
+## The dashboard app for the laptop (Windows)
 
-- حمّل `BAYGO_Dashboard_App.zip` من [Releases](../../releases/latest)، فكه في أي مكان، وشغّل `BAYGO Dashboard.exe`. فيه Java داخله، فما تحتاج تثبّت شي.
-- أو ابنه بنفسك بعد ما تغيّر الكود:
+- Download `BAYGO_Dashboard_App.zip` from [Releases](../../releases/latest), unzip it anywhere and run `BAYGO Dashboard.exe`. Java is inside, so there is nothing to install.
+- Or build it yourself after changing the code:
   ```
   powershell -ExecutionPolicy Bypass -File DashboardApp\build-app.ps1
   ```
 
-## المجلدات
+## Folders
 
-| المجلد | وش فيه |
+| Folder | What is in it |
 |---|---|
-| [`BAYGO/`](BAYGO) | المكتبة: Follower، المسارات، الميكانزمات، الداشبورد، المحاكاة، والاختبارات |
-| [`TeamCode/.../baygo/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/baygo) | كود روبوتنا BAYMAX R2: الإعدادات، الأوتو، التيلي أوب، وأدوات الضبط |
-| [`DashboardApp/`](DashboardApp) | بناء تطبيق الويندوز |
-| `FtcRobotController/` | الـ FTC SDK 12.0 من FIRST (شرحه في [`doc/FTC_SDK_README.md`](doc/FTC_SDK_README.md)) |
+| [`BAYGO/`](BAYGO) | The library: Follower, paths, mechanisms, the hardware catalog, the dashboard, the simulation and the tests |
+| [`TeamCode/.../baygo/`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/baygo) | Our robot BAYMAX R2: settings, autos, TeleOp and the tuning OpModes |
+| [`DashboardApp/`](DashboardApp) | Builds the Windows app |
+| `FtcRobotController/` | The FTC SDK 12.0 from FIRST (see [`doc/FTC_SDK_README.md`](doc/FTC_SDK_README.md)) |
 
-## الاختبارات
+## Tests
 
 ```
 gradlew :BAYGO:testDebugUnitTest
 ```
 
-143 اختبار محاكاة: المسارات، الأوتو، التثبيت، الميكانزمات، الداشبورد، BAYMAX، وحالات الأعطال.
-
----
-
-<a id="english"></a>
-
-## English
-
-**BAYGO** is an FTC library by **BAYMAX Robotics Team (FTC #38501, Misrata, Libya)**, written from scratch in the spirit of Pedro Pathing, with everything ready for the **BIOBUZZ 2026-2027** season:
-
-- **Path following**: PIDF follower with an optional fine (two-stage) PIDF, braking-aware stops, HIVE avoidance, a full BIOBUZZ autonomous and autos drawn with the mouse.
-- **TeleOp**: auto-aim at the raised CELL, field-centric drive, and **Spot Lock** buttons that drive to a spot and hold it against defense.
-- **Mechanisms**: `PositionMechanism` (slides, arms) and `VelocityMechanism` (shooters, intakes) with up to 4 motors each, per-motor direction flippable live, gravity / velocity feedforward, motion profiles, jam and stall protection.
-- **Auto-tuning**: drivetrain, flywheel, turret, spot lock, mechanism kG / kV / PID, and automatic motor direction checks.
-- **BAYGO Dashboard**: live tuning of every value, graphs, the season field map, Auto Planner, path Visualizer, match logs with replay.
-- **Windows app**: the dashboard offline plus a driver practice simulator (with a defense bot). Download it from [Releases](../../releases/latest).
-- **BAYMAX mode** (our team is named after Big Hero 6's Baymax): an "Ow!" log for every jam, stall, block or shove, a 0-10 pain scale with diagnosis and treatment, low battery care against brown-outs, a HEALTHCARE / KARATE chip on L3 (KARATE: let go of the sticks and the robot plants itself), "look for a new angle" when a spot lock is blocked, and a gamepad fist bump.
-
-Quick start: open this folder in Android Studio, set your hardware in `BaygoConfig.java`, deploy **TeamCode**, then run the `BAYGO 0` to `BAYGO 13` tuning OpModes in order. The full documentation is in Arabic: [`BAYGO/README.md`](BAYGO/README.md). Status: alpha, simulation-tested (143 tests), not yet run on a real robot.
+153 simulation tests: paths, the autos, Spot Lock, the mechanisms, the motor and servo catalog, zero and limits, the dashboard, BAYMAX mode and failure cases. Status: alpha, tested in simulation, not yet run on a real robot.
 
 ## Credits
 
 - [*FIRST* Tech Challenge SDK](https://github.com/FIRST-Tech-Challenge/FtcRobotController) (`FtcRobotController/`, under FIRST's license in [`LICENSE`](LICENSE)).
 - Ideas from [Pedro Pathing](https://pedropathing.com) and FTC Dashboard; BAYGO's code is our own.
+- Motor, gearbox and servo numbers from the makers' published specs (goBILDA, REV Robotics, Axon Robotics).
 - Font: Alexandria (SIL Open Font License, `BAYGO/src/main/resources/com/baymax/baygo/dashboard/web/brand/OFL.txt`).
-- Big Hero 6 and Baymax belong to Disney. BAYGO quotes a few of Baymax's lines as a fan tribute from a team named after him; the faces and sounds are simple shapes and tones made for BAYGO, no film images or audio.
+- Big Hero 6 and Baymax belong to Disney. BAYGO quotes a few of Baymax's lines as a fan tribute from a team named after him; the faces and sounds are simple shapes and tones made for BAYGO, with no film images or audio.
 - BAYGO (`BAYGO/`, `TeamCode/.../baygo/`, `DashboardApp/`) © 2026 BAYMAX Robotics Team · [baymaxftc.com](https://baymaxftc.com)

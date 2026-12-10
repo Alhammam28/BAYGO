@@ -376,6 +376,31 @@ final class DashboardServer {
                 send(output, 200, json, "{\"ok\":true}");
                 return true;
             }
+            if (get && path.equals("/api/hardware")) {
+                Map<String, Object> reply = new LinkedHashMap<>();
+                reply.put("parts", BaygoDashboard.parts());
+                java.util.List<Map<String, Object>> motors = new java.util.ArrayList<>();
+                for (com.baymax.baygo.hardware.MotorModel model : com.baymax.baygo.hardware.MotorModel.values()) {
+                    if (!model.isCustom()) {
+                        motors.add(model.toMap());
+                    }
+                }
+                java.util.List<Map<String, Object>> servos = new java.util.ArrayList<>();
+                for (com.baymax.baygo.hardware.ServoModel model : com.baymax.baygo.hardware.ServoModel.values()) {
+                    if (!model.isCustom()) {
+                        servos.add(model.toMap());
+                    }
+                }
+                reply.put("motors", motors);
+                reply.put("servos", servos);
+                send(output, 200, json, Json.toJson(reply));
+                return true;
+            }
+            if (post && path.equals("/api/action")) {
+                boolean pressed = BaygoDashboard.pressAction(parameters.get("name"));
+                send(output, pressed ? 200 : 404, json, "{\"ok\":" + pressed + "}");
+                return true;
+            }
             if (post && (path.equals("/api/baymax/scan") || path.equals("/api/baymax/satisfied"))) {
                 if (path.endsWith("scan")) {
                     BaygoDashboard.requestScan();
@@ -563,6 +588,7 @@ final class DashboardServer {
         tuningState.put("storage", tuning.getStorage() == null ? "" : tuning.getStorage().getPath());
         tuningState.put("savedCount", tuning.savedIds().size());
         tuningState.put("items", tuning.toJsonList());
+        tuningState.put("sections", BaygoDashboard.sections());
         state.put("tuning", tuningState);
         return Json.toJson(state);
     }

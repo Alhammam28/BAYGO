@@ -106,6 +106,15 @@ public final class MotorGroup {
             return this;
         }
 
+        /** "left, right": the motors in use, for display ("none set" when empty). */
+        public String namesText() {
+            StringBuilder text = new StringBuilder();
+            for (String motorName : names()) {
+                text.append(text.length() == 0 ? "" : ", ").append(motorName);
+            }
+            return text.length() == 0 ? "none set" : text.toString();
+        }
+
         /** Names of the motors in use, in order. */
         public List<String> names() {
             List<String> names = new ArrayList<>();

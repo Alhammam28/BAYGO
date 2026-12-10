@@ -452,6 +452,70 @@ public class DashboardTest {
         }
     }
 
+    @Test
+    public void hardwareTabSectionsAndOpModeButtons() throws Exception {
+        assertTrue(BaygoDashboard.start(0, true));
+        String base = "http://127.0.0.1:" + BaygoDashboard.getPort();
+
+        // Hardware tab: each part with what its motor and gearing mean, plus the motor and servo catalog.
+        com.baymax.baygo.mechanisms.Turret.Config turret = new com.baymax.baygo.mechanisms.Turret.Config()
+                .model(com.baymax.baygo.hardware.MotorModel.GOBILDA_1620_RPM, 14.0 / 139.0);
+        BaygoDashboard.part("Test turret", turret);
+        Response hardware = request("GET", base + "/api/hardware", null);
+        assertEquals(hardware.body, 200, hardware.status);
+        assertTrue(hardware.body, hardware.body.contains("{\"name\":\"Test turret\",\"info\":{\"motor\":\"goBILDA Yellow Jacket 3.7:1"));
+        assertTrue(hardware.body, hardware.body.contains("\"ticks per turret turn\":\"1030.6\""));
+        for (String id : new String[] {"GOBILDA_435_RPM", "GOBILDA_30_RPM", "REV_HD_HEX_20", "REV_HD_HEX_SPUR_40",
+                "REV_CORE_HEX", "GOBILDA_TORQUE", "REV_SMART_SERVO", "AXON_MICRO_PLUS", "AXON_MAX_PLUS"}) {
+            assertTrue(id, hardware.body.contains("\"id\":\"" + id + "\""));
+        }
+        assertFalse("CUSTOM is not a catalog entry", hardware.body.contains("\"id\":\"CUSTOM\""));
+
+        // The Tuning tab lists the models by their short names; the value stays the constant's name.
+        BaygoDashboard.tune("HardwareTest", "Config.HARDWARE", turret);
+        Response tuningState = request("GET", base + "/api/state", null);
+        assertTrue(tuningState.body, tuningState.body.contains("\"value\":\"GOBILDA_1620_RPM\""));
+        assertTrue(tuningState.body, tuningState.body.contains(
+                "\"choiceLabels\":[\"Custom (type the ticks)\",\"goBILDA 6000 rpm (1:1)\",\"goBILDA 1620 rpm (3.7:1)\""));
+        assertTrue(tuningState.body, tuningState.body.contains("\"REV HD Hex 20:1 (UltraPlanetary)\""));
+        assertTrue(tuningState.body, tuningState.body.contains("\"REV HD Hex 40:1 (spur)\",\"REV Core Hex (125 rpm)\"]"));
+
+        // A model picked on the Tuning tab shows on the Hardware tab at once.
+        Response picked = request("POST", base + "/api/set", "id=HardwareTest%2FmotorModel&value=GOBILDA_435_RPM");
+        assertEquals(picked.body, 200, picked.status);
+        turret.applyModel();
+        assertTrue(request("GET", base + "/api/hardware", null).body.contains("13.7:1 (435 rpm)"));
+        assertEquals(384.5 * 139.0 / 14.0, turret.ticksPerTurretRevolution, 1e-9);
+
+        // Sections: headings over groups on the Tuning tab, replaced when the title is used again.
+        BaygoDashboard.section("Test section", "GroupA", "GroupB");
+        BaygoDashboard.section("Test section", "GroupA", "GroupC");
+        Response state = request("GET", base + "/api/state", null);
+        assertTrue(state.body, state.body.contains("{\"title\":\"Test section\",\"groups\":[\"GroupA\",\"GroupC\"]}"));
+        assertFalse(state.body, state.body.contains("\"GroupB\""));
+
+        // OpMode buttons: shown while the OpMode runs, pressed on the page, taken once in the loop.
+        BaygoDashboard.opModeChanged("Zero Test", "INIT");
+        BaygoDashboard.action("Turret", "Turret: right end here", "This is the right end (saved)");
+        BaygoDashboard.action("Turret", "Turret: left end here", "This is the left end (saved)");
+        Response telemetry = request("GET", base + "/api/telemetry", null);
+        assertTrue(telemetry.body, telemetry.body.contains(
+                "{\"group\":\"Turret\",\"name\":\"Turret: right end here\",\"help\":\"This is the right end (saved)\"}"));
+        assertNull(BaygoDashboard.takeAction());
+        Response pressed = request("POST", base + "/api/action", "name=" + java.net.URLEncoder.encode("Turret: left end here", "UTF-8"));
+        assertEquals(pressed.body, 200, pressed.status);
+        assertEquals(404, request("POST", base + "/api/action", "name=Unknown").status);
+        assertEquals(404, request("POST", base + "/api/action", "").status);
+        assertEquals("Turret: left end here", BaygoDashboard.takeAction());
+        assertNull("each press is taken once", BaygoDashboard.takeAction());
+
+        // A new OpMode starts without the old buttons.
+        BaygoDashboard.opModeChanged("Zero Test", "STOPPED");
+        String afterStop = request("GET", base + "/api/telemetry", null).body;
+        assertFalse(afterStop, afterStop.contains("\"actions\":"));
+        assertEquals(404, request("POST", base + "/api/action", "name=" + java.net.URLEncoder.encode("Turret: left end here", "UTF-8")).status);
+    }
+
     private static void expectRejected(TuningRegistry registry, String id, String text) {
         try {
             registry.set(id, text);

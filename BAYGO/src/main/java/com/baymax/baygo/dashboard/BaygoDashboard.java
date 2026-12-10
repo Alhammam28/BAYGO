@@ -268,6 +268,107 @@ public final class BaygoDashboard {
         return fresh;
     }
 
+    // ---------------------------------------------------------------- hardware, sections, buttons
+
+    private static final java.util.Map<String, com.baymax.baygo.hardware.PartInfo> PARTS = new java.util.LinkedHashMap<>();
+    private static final List<String[]> SECTIONS = new ArrayList<>();
+    private static final java.util.concurrent.ConcurrentLinkedQueue<String> PRESSED = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /**
+     * A part of the robot for the Hardware tab: what motor, gearbox or servo it is and what that
+     * means (ticks, top speed, torque). Configs of BAYGO mechanisms are PartInfo already:
+     * {@code BaygoDashboard.part("Turret", BaygoConfig.TURRET)}. Shown live (changes on Tuning show).
+     */
+    public static void part(String name, com.baymax.baygo.hardware.PartInfo info) {
+        synchronized (PARTS) {
+            PARTS.put(name, info);
+        }
+    }
+
+    /** The registered parts with their current values, for the Hardware tab. */
+    public static List<java.util.Map<String, Object>> parts() {
+        List<java.util.Map<String, Object>> list = new ArrayList<>();
+        synchronized (PARTS) {
+            for (java.util.Map.Entry<String, com.baymax.baygo.hardware.PartInfo> entry : PARTS.entrySet()) {
+                java.util.Map<String, Object> part = new java.util.LinkedHashMap<>();
+                part.put("name", entry.getKey());
+                try {
+                    part.put("info", entry.getValue().partInfo());
+                } catch (RuntimeException e) {
+                    part.put("info", java.util.Collections.singletonMap("error", String.valueOf(e)));
+                }
+                list.add(part);
+            }
+        }
+        return list;
+    }
+
+    /**
+     * A heading on the Tuning panel over these groups, for example
+     * {@code section("Mechanisms", "Turret", "Flywheel", "Intake")}. Groups keep their ids, so saved
+     * values stay; the page shows each section's groups together under its title.
+     */
+    public static void section(String title, String... groups) {
+        synchronized (SECTIONS) {
+            for (int i = 0; i < SECTIONS.size(); i++) {
+                if (SECTIONS.get(i)[0].equals(title)) {
+                    SECTIONS.remove(i);
+                    break;
+                }
+            }
+            String[] entry = new String[groups.length + 1];
+            entry[0] = title;
+            System.arraycopy(groups, 0, entry, 1, groups.length);
+            SECTIONS.add(entry);
+        }
+        TUNING.touch();
+    }
+
+    /** The sections as {title, groups} for the page. */
+    public static List<java.util.Map<String, Object>> sections() {
+        List<java.util.Map<String, Object>> list = new ArrayList<>();
+        synchronized (SECTIONS) {
+            for (String[] entry : SECTIONS) {
+                java.util.Map<String, Object> section = new java.util.LinkedHashMap<>();
+                section.put("title", entry[0]);
+                section.put("groups", Arrays.asList(entry).subList(1, entry.length));
+                list.add(section);
+            }
+        }
+        return list;
+    }
+
+    /**
+     * A button on the page for the running OpMode (for example "Turret: mark the right end"); a
+     * press comes back through {@link #takeAction()} in the OpMode loop. The buttons go away when
+     * the next OpMode starts.
+     */
+    public static void action(String group, String name, String help) {
+        if (active) {
+            DATA.action(group, name, help);
+        }
+    }
+
+    /** The next button pressed on the page, or null. Call once per loop and act on it. */
+    public static String takeAction() {
+        return PRESSED.poll();
+    }
+
+    /** Removes the page's buttons (they are also cleared when an OpMode starts). */
+    public static void clearActions() {
+        DATA.clearActions();
+        PRESSED.clear();
+    }
+
+    /** The page pressed a button. */
+    static boolean pressAction(String name) {
+        if (name == null || !DATA.hasAction(name)) {
+            return false;
+        }
+        PRESSED.add(name);
+        return true;
+    }
+
     /** A line in the dashboard log. */
     public static void log(String message) {
         DATA.log(message);
@@ -286,6 +387,7 @@ public final class BaygoDashboard {
         }
         boolean starting = state.equals("INIT");
         if (starting) {
+            clearActions();
             DATA.clearTelemetry();
             drawnChain = null;
             synchronized (TRAIL) {
@@ -304,6 +406,7 @@ public final class BaygoDashboard {
             MatchRecorder.start(DATA, name);
         } else if (!state.equals("INIT")) {
             MatchRecorder.stop();
+            clearActions();
         }
     }
 

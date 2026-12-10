@@ -242,6 +242,26 @@ public final class TuningRegistry {
         return count;
     }
 
+    /** Saves exactly these values (for example the turret limits just marked); nothing else changes. */
+    public synchronized int saveIds(String... ids) throws IOException {
+        int count = 0;
+        for (String id : ids) {
+            Tunable tunable = tunables.get(id);
+            if (tunable == null) {
+                continue;
+            }
+            if (tunable.isChanged()) {
+                saved.setProperty(id, tunable.getText());
+                count++;
+            } else {
+                saved.remove(id);
+            }
+        }
+        writeSaved();
+        version++;
+        return count;
+    }
+
     private void writeSaved() throws IOException {
         if (storage == null) {
             return;

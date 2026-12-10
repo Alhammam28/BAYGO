@@ -1,153 +1,157 @@
-# استراتيجية BIOBUZZ مع BAYGO
+# BIOBUZZ strategy with BAYGO
 
-كل الأرقام هنا من الـ Competition Manual (نسخة TU12). اللي جنبه **(لازم تقيسونه)** ما ينعرف إلا على الملعب.
+Every number here comes from the Competition Manual (version TU12). Anything marked **(measure it)** can only be found on a real field.
 
-![خريطة الملعب والنصين](docs/biobuzz_field_map.png)
+![The field map and the two halves](docs/biobuzz_field_map.png)
 
-## 1. المشكلة والحل: فيه هدفين، فنقسم الملعب نصين
+## 1. The problem and the fix: two targets, so the field is split in two halves
 
-- كل تحالف عنده HIVE فيه CELLين:
-  - **NEAR**: جهة الجمهور، وفتحتها تطالع الجمهور. هذا **النص التحتي** (y أقل من 72).
-  - **FAR**: جهة الجدار البعيد، وفتحتها تطالع الجدار البعيد. هذا **النص الفوقاني** (y أكبر من 72).
-- من النص التحتي ما تقدر تسجل إلا في NEAR، ومن الفوقاني إلا في FAR.
-- في أي لحظة وحدة بس من الثنتين مرفوعة، وكل TIP يقلبهم.
-- عشان كذا BAYGO يختار الهدف حسب مكان الروبوت:
-  - تحت الخط: يصوّب على NEAR.
-  - فوق الخط: يصوّب على FAR.
-  - حول الخط فيه شريط عرضه 4 إنش من كل جهة (من 68 إلى 76). داخله الهدف ما يتبدل، عشان التوريت ما يرجف وأنت ماشي على الخط.
-- الشاشة تقول لك:
-  - `READY`: الـ CELL اللي في نصك مرفوعة، وأنت قدامها، والمسافة بين 20 و80 إنش.
-  - `this CELL is DOWN - collect here, or go to the top half`: الـ CELL اللي في نصك نازلة. اجمع كور، أو روح للنص الثاني.
-- نفس الشي في الأوتو والتيلي أوب.
+- Each alliance has a HIVE with two CELLs:
+  - **NEAR**: on the audience side, with its opening facing the audience. This is the **lower half** (y below 72).
+  - **FAR**: on the far wall side, with its opening facing the far wall. This is the **upper half** (y above 72).
+- From the lower half you can only score in NEAR, and from the upper half only in FAR.
+- At any moment only one of the two is raised, and every TIP swaps them.
+- So BAYGO picks the target from where the robot is:
+  - Below the line: it aims at NEAR.
+  - Above the line: it aims at FAR.
+  - Around the line there is a band 4 in wide on each side (68 to 76). Inside it the target does not switch, so the turret does not jitter while you drive along the line.
+- The screen tells you:
+  - `READY`: the CELL of your half is raised, you are in front of it, and the distance is between 20 and 80 in.
+  - `this CELL is DOWN - collect here, or go to the top half`: the CELL of your half is lowered. Collect balls, or go to the other half.
+- The same in the auto and in TeleOp.
 
-الإعدادات في `BaygoConfig.CONTROLS`:
+The settings are in `BaygoConfig.CONTROLS`:
 
-| الإعداد | الافتراضي | وش يسوي |
+| Setting | Default | What it does |
 |---|---|---|
-| `targetMode` | `FIELD_HALF` | `FIELD_HALF` حسب النص، `UP_CELL` على المرفوعة دايماً، `NEAR_ONLY`، `FAR_ONLY` |
-| `halfHysteresis` | 4 إنش | عرض الشريط حول الخط |
-| `trackHiveState` | `true` | يتابع أي CELL مرفوعة (تضغط X بعد كل TIP). لو `false` يصوّب على نصك وبس |
-| `shotDistance` و `shotSideways` | 36 و 9 إنش | مكان التسديد قدام الـ CELL |
+| `targetMode` | `FIELD_HALF` | `FIELD_HALF` by half, `UP_CELL` always the raised one, `NEAR_ONLY`, `FAR_ONLY` |
+| `halfHysteresis` | 4 in | The width of the band around the line |
+| `trackHiveState` | `true` | Keeps track of which CELL is raised (press X after every TIP). With `false` it aims at your half only |
+| `shotDistance` and `shotSideways` | 36 and 9 in | The shooting spot in front of the CELL |
 
-## 2. النقاط
+## 2. Points
 
-| الشي | AUTO | TELEOP |
+| What | AUTO | TELEOP |
 |---|---|---|
 | LEAVE | 3 | - |
-| PARK (جزء من الروبوت داخل الـ LOADING ZONE) | 5 | 5 |
+| PARK (part of the robot inside the LOADING ZONE) | 5 | 5 |
 | HIVE TIP | 20 | 20 |
-| كل كورة باقية في CELL مرفوعة آخر المباراة | - | 2 |
-| Bottom NECTAR Bonus: أوطى NECTAR من لونك في FLOWER | - | 5 |
-| كل كورة في FLOWER تملكها (أعلى NECTAR فيها من لونك) | - | 2 |
-| كل كورة في الـ GARDEN حقكم | - | 1 |
+| Each ball left in a raised CELL at the end of the match | - | 2 |
+| Bottom NECTAR Bonus: the lowest NECTAR of your color in a FLOWER | - | 5 |
+| Each ball in a FLOWER you own (the highest NECTAR in it is your color) | - | 2 |
+| Each ball in your GARDEN | - | 1 |
 
-الـ Ranking Points في البطولات العادية:
-- **SWARM**: مجموع LEAVE وPARK للتحالف 16 أو أكثر.
-  - لو الروبوتين سووا LEAVE ووقفوا PARK في الأوتو: $2 \times 3 + 2 \times 5 = 16$. يعني تاخذونه من الأوتو.
-  - لو فاتكم، الـ PARK في التيلي أوب يعوّض.
+Ranking Points at regular events:
+
+- **SWARM**: the alliance's LEAVE and PARK points add up to 16 or more.
+  - If both robots LEAVE and PARK in the auto: $2 \times 3 + 2 \times 5 = 16$. So you can earn it in the auto.
+  - If you miss it, PARK in TeleOp makes up for it.
 - **POLLINATOR 1**: 4 TIPs. **POLLINATOR 2**: 7 TIPs.
-- الـ TIP أكبر نقاط في اللعبة، وهو اللي يجيب الـ RP. فالخطة كلها مبنية عليه.
+- The TIP is the biggest score in the game and it brings the RPs, so the whole plan is built around it.
 
-## 3. حقائق من المانيوال تغيّر اللعب
+## 3. Facts from the manual that change the game
 
-1. **3 NECTAR من لونك تبدأ داخل الـ CELL المرفوعة** (للأحمر NEAR وللأزرق FAR). فأول TIP يكب 3 NECTAR مع الكور اللي سددتها.
-2. **لما الـ HIVE ينقلب يكب اللي في الـ CELL.** لا تمسكها وهي طايحة، ولا توقف تحت الـ HIVE تنتظرها (G409). خلها توصل الأرض، بعدين اجمعها.
-3. **بعد كل TIP** يحق للـ human player يدخّل NECTAR وحدة من الـ LOADING ZONE (G426 وG427). عندكم 5، ولما يبقى 60 ثانية يدخّل الباقي كله.
-4. **4 كور بالكثير في الروبوت** (G407). الإنتيك لازم يوقف عند 4.
-5. **NECTAR في الـ FLOWER بس آخر 60 ثانية** (G410). قبلها MAJOR FOUL لكل وحدة.
-6. **الـ FLOWER:** تدخّل الكور من فوق بس، وتسحب POLLEN بس (مو NECTAR) من الفتحة اللي تحت (G418).
-7. **سدد بس على الـ CELL المرفوعة** (G417)، ولا تصدم الـ HIVE. ولو الـ HIVE قاعد ينقلب، وقف التسديد لين يستقر، لأن التسديد وقت الانقلاب ممكن يخرب الـ TIP.
-8. لا تتحكم في NECTAR الخصم (G408)، ولا تحوش أكثر من 8 كور عن الخصم (G411)، ولا تسوي PIN أكثر من 3 ثواني (G421).
-9. **في الأوتو لا تعدي لجهة الخصم** (G402). كل مسارات BAYGO مختبرة إنها ما تعدي.
-10. **الـ LOADING ZONE** هي المكان اللي يدخّل منه الـ human player الـ NECTAR. لا توقف فيها في التيلي أوب إلا وقت الـ PARK، لأنك تسد عليه.
+1. **3 NECTAR of your color start inside the raised CELL** (NEAR for red, FAR for blue). So the first TIP dumps 3 NECTAR along with the balls you shot.
+2. **When the HIVE tips, the CELL empties.** Do not catch the balls while they fall, and do not wait under the HIVE for them (G409). Let them reach the floor, then collect them.
+3. **After every TIP** the human player may bring in one NECTAR through the LOADING ZONE (G426 and G427). You have 5, and with 60 s left they bring in all the rest.
+4. **At most 4 balls in the robot** (G407). The intake must stop at 4.
+5. **NECTAR in a FLOWER only in the last 60 s** (G410). Before that, a MAJOR FOUL for each one.
+6. **The FLOWER:** balls go in only from the top, and you may pull only POLLEN (not NECTAR) from the opening at the bottom (G418).
+7. **Shoot only at the raised CELL** (G417), and do not hit the HIVE. If the HIVE is tipping, stop shooting until it settles, because shooting while it tips can spoil the TIP.
+8. Do not control the other alliance's NECTAR (G408), do not keep more than 8 balls from the other alliance (G411), and do not PIN for more than 3 s (G421).
+9. **In the auto, do not cross to the other alliance's side** (G402). Every BAYGO path is tested not to cross.
+10. **The LOADING ZONE** is where the human player brings NECTAR in. Do not stop there in TeleOp except to PARK, because you block them.
 
-## 4. خطة التحالف: كل روبوت في نص
+## 4. The alliance plan: one robot in each half
 
-روبوت تحت يلعب على NEAR، وروبوت فوق يلعب على FAR، وما أحد يعدي الخط.
+One robot in the lower half plays NEAR, one robot in the upper half plays FAR, and neither crosses the line.
 
-بما إن وحدة بس من الـ CELLين مرفوعة، دايماً فيه روبوت يسدد وروبوت يجمع:
-1. الـ CELL حقتك مرفوعة: سدد لين تنقلب.
-2. الـ TIP ينزّل الـ CELL حقتك ويكب اللي فيها في نصك **(متوقع، لازم تتأكدون)**، ويرفع الـ CELL حقت شريكك.
-3. أنت تجمع (اللي انكب، والـ FLOWER، والـ GARDEN)، وشريكك يسدد.
-4. الـ TIP حق شريكك يرفع الـ CELL حقتك مرة ثانية، فترجع تسدد.
+Since only one of the two CELLs is raised, there is always one robot shooting and one robot collecting:
 
-ليش هذا أحسن من إن كل روبوت يلحق الـ CELL المرفوعة:
-- ما فيه لف حول الـ frame كل مرة (3 إلى 4 ثواني)، وما فيه زحمة بين الروبوتين.
-- التوريت دايماً على نفس الـ CELL، فالتسديد أثبت.
-- وقت الانتظار هو نفسه وقت الجمع، فما يضيع وقت.
+1. Your CELL is raised: shoot until it tips.
+2. The TIP lowers your CELL and dumps what was in it into your half **(expected, check it)**, and it raises your partner's CELL.
+3. You collect (what was dumped, the FLOWER and the GARDEN) while your partner shoots.
+4. Your partner's TIP raises your CELL again, and you shoot again.
 
-وين تجمع (الأحمر، والأزرق نفسه بعد تدوير 180 درجة):
+Why this beats both robots chasing the raised CELL:
 
-| النص | الـ CELL | تجمع من |
+- No driving around the frame every time (3 to 4 s), and no traffic between the two robots.
+- The turret always aims at the same CELL, so the shots are steadier.
+- The waiting time is the collecting time, so no time is lost.
+
+Where to collect (red; blue is the same turned 180 degrees):
+
+| Half | CELL | Collect from |
 |---|---|---|
-| تحت | NEAR | الـ FLOWER اللي على جدار التحالف (0, 48)، والـ GARDEN على جدار الجمهور، واللي ينكب من NEAR |
-| فوق | FAR | الـ FLOWER اللي على الجدار البعيد (48, 144)، والـ NECTAR اللي تنزل في الـ LOADING ZONE بعد كل TIP، واللي ينكب من FAR |
+| Lower | NEAR | The FLOWER on the alliance wall (0, 48), the GARDEN on the audience wall, and what NEAR dumps |
+| Upper | FAR | The FLOWER on the far wall (48, 144), the NECTAR that comes into the LOADING ZONE after every TIP, and what FAR dumps |
 
-![خطة التحالف في الأوتو](docs/biobuzz_alliance_plan.png)
+![The alliance plan in the auto](docs/biobuzz_alliance_plan.png)
 
-## 5. الأوتو (BIOBUZZ Auto)
+## 5. The auto (BIOBUZZ Auto)
 
-| الخطة | البداية | وش تسوي | متى تستخدمها |
+| Routine | Start | What it does | When to use it |
 |---|---|---|---|
-| **CYCLE** | CELL_SIDE | تسدد الـ 4، تسحب من FLOWER الجدار، ترجع لنفس المكان، تنتظر TIP شريكك، تسدد مرة ثانية، ثم PARK في P1 | مع شريك على SUPPORT |
-| **SUPPORT** | OTHER_SIDE | تسحب من FLOWER الجدار البعيد، تنتظر أول TIP، تسدد على FAR من مكانها، ثم PARK في P2 | مع شريك على CYCLE |
-| **FULL** | أي مكان | تسدد، تسحب، تلف للنص الثاني وتسدد، ثم PARK | لحالك، أو شريكك ما يسدد |
-| SHOOT_AND_PARK | أي مكان | تسدد ثم PARK | |
-| PARK_ONLY | أي مكان | LEAVE وPARK | |
+| **CYCLE** | CELL_SIDE | Shoots the 4, pulls from the wall FLOWER, comes back to the same spot, waits for the partner's TIP, shoots again, then PARK in P1 | With a partner on SUPPORT |
+| **SUPPORT** | OTHER_SIDE | Pulls from the far wall FLOWER, waits for the first TIP, shoots at FAR from there, then PARK in P2 | With a partner on CYCLE |
+| **FULL** | Anywhere | Shoots, pulls, goes around to the other half and shoots, then PARK | Alone, or when the partner does not shoot |
+| SHOOT_AND_PARK | Anywhere | Shoots, then PARK | |
+| PARK_ONLY | Anywhere | LEAVE and PARK | |
 
-- في المحاكاة، CYCLE مع SUPPORT (بأسوأ حالة 3.1 ثانية لكل دفعة تسديد):
-  - الـ TIPs عند 4.9 و11.1 و15.1 ثانية تقريباً.
-  - CYCLE يوصل الـ PARK عند 19 ثانية، وSUPPORT عند 13.1.
-- لو كل دفعة قلبت الـ HIVE: $3 \times 20 + 6 + 10 = 76$ نقطة في الأوتو، وSWARM مضمون، و3 من الـ 4 TIPs اللي تحتاجونها لـ POLLINATOR 1.
-- P1 وP2 نصين الـ LOADING ZONE وبينهم 4 إنش، فالروبوتين يوقفون مع بعض.
-- لو شريككم ما يستخدم BAYGO، عطوه هالأوقات:
-  - أول TIP حقنا تقريباً عند 5 ثواني.
-  - هو يسدد على FAR بعد 8 ثواني.
-  - إحنا نسدد الدفعة الثانية عند 12 ثانية، فلازم يكون خلّص قبلها.
-- الأوقات في `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/baygo/biobuzz/BioBuzzAuto.java`:
-  - `PARTNER_TIP_TIME` = 8 ثواني.
-  - `PARTNER_RAISES_CELL_TIME` = 12 ثانية.
-  - ضيّقوها بعد ما تقيسون الوقت الحقيقي.
+- In the simulation, CYCLE with SUPPORT (with the worst case of 3.1 s per volley):
+  - The TIPs come at about 4.9, 11.1 and 15.1 s.
+  - CYCLE reaches the PARK at 19 s, and SUPPORT at 13.1 s.
+- If every volley tips the HIVE: $3 \times 20 + 6 + 10 = 76$ points in the auto, SWARM is sure, and you have 3 of the 4 TIPs you need for POLLINATOR 1.
+- P1 and P2 are the two halves of the LOADING ZONE, 4 in apart, so both robots park together.
+- If your partner does not use BAYGO, give them these times:
+  - Our first TIP comes at about 5 s.
+  - They shoot at FAR after 8 s.
+  - We shoot the second volley at 12 s, so they must be done before that.
+- The times are in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/baygo/biobuzz/BioBuzzAuto.java`:
+  - `PARTNER_TIP_TIME` = 8 s.
+  - `PARTNER_RAISES_CELL_TIME` = 12 s.
+  - Tighten them once you measure the real times.
 
-**(لازم تقيسونه)** هل 4 كور (مع الـ 3 NECTAR اللي داخل الـ CELL) تكفي عشان تنقلب؟ لو ما تكفي، الخطة تتغير: الروبوتين يسددون على نفس الـ CELL أول شي.
+**(Measure it)** Are 4 balls (with the 3 NECTAR already inside the CELL) enough to tip it? If not, the plan changes: both robots shoot at the same CELL first.
 
-## 6. التيلي أوب
+## 6. TeleOp
 
-- كل روبوت يقعد في نصه، والتصويب يتبدل تلقائياً حسب النص.
-- دورة السواق:
-  1. اجمع لين يصير معك 4 كور.
-  2. الشاشة تقول `READY`؟ سدد (RT في gamepad2).
-  3. تقول `CELL is DOWN`؟ لا تسدد. كمل جمع، وانتظر TIP شريكك.
-  4. بعد كل TIP (حقك أو حق شريكك) اضغط **X**، عشان المكتبة تعرف أي CELL مرفوعة.
-- زر A يوديك لنقطة التسديد قدام الـ CELL المرفوعة، وزر B للـ PARK.
-- الـ human player يدخّل NECTAR في الـ LOADING ZONE بعد كل TIP، وروبوت النص الفوقاني ياخذها.
-- لو ما تبون تضغطون X: خلوا `trackHiveState = false`. التصويب يبقى حسب النص، بس `READY` ما يعرف إذا الـ CELL نازلة.
+- Each robot stays in its half, and the aim switches by itself with the half.
+- The driver's cycle:
+  1. Collect until you have 4 balls.
+  2. Does the screen say `READY`? Shoot (RT on gamepad2).
+  3. Does it say `CELL is DOWN`? Do not shoot. Keep collecting and wait for your partner's TIP.
+  4. After every TIP (yours or your partner's) press **X**, so the library knows which CELL is raised.
+- Button A takes you to the shooting spot in front of the raised CELL, and button B to the PARK.
+- The human player brings NECTAR into the LOADING ZONE after every TIP, and the upper-half robot picks it up.
+- If you do not want to press X: set `trackHiveState = false`. The aim still follows the half, but `READY` cannot know when the CELL is lowered.
 
-**لو روبوتكم لحاله** (الشريك ما يسدد) لازم يلحق الـ CELL المرفوعة:
-1. سدد.
-2. اضغط X.
-3. اضغط A. الروبوت يلف حول الـ frame من جهة جداركم (3 إلى 4 ثواني)، وخل الإنتيك شغال وهو ماشي.
+**When your robot plays alone** (the partner does not shoot) it has to chase the raised CELL:
 
-## 7. آخر 60 ثانية
+1. Shoot.
+2. Press X.
+3. Press A. The robot drives around the frame on your wall's side (3 to 4 s); keep the intake running on the way.
 
-- الـ human player يدخّل كل الـ NECTAR الباقية (G426)، وتقدرون تحطون NECTAR في الـ FLOWERS (G410).
-- الـ FLOWER:
-  - أوطى NECTAR من لونكم فيها: 5 نقاط.
-  - أعلى NECTAR من لونكم: تملكون الـ FLOWER، وكل كورة فيها لكم بنقطتين، حتى لو الخصم هو اللي حطها.
-  - فحطوا NECTAR متأخر فوق FLOWER الخصم معبيها، وتاخذونها منه.
-- الكور الباقية في CELL مرفوعة: نقطتين لكل وحدة. فالدفعة الأخيرة ما تضيع حتى لو ما قلبت.
-- الـ GARDEN: نقطة لكل كورة. حطوا فيه الزايد آخر شي.
-- PARK للروبوتين في آخر 5 ثواني تقريباً (5 نقاط لكل واحد). الدراعة تهتز لما يبقى 30 و10 ثواني.
-- **(لازم تقيسونه)** كم تاخذ دورة TIP كاملة؟ لو أقل من 20 ثانية تقريباً، كملوا TIPs وخلوا الـ FLOWERS لآخر 20 إلى 25 ثانية.
+## 7. The last 60 seconds
 
-## 8. أشياء لازم تقيسونها على الملعب
+- The human player brings in all the remaining NECTAR (G426), and you may put NECTAR in the FLOWERs (G410).
+- The FLOWER:
+  - The lowest NECTAR of your color in it: 5 points.
+  - The highest NECTAR of your color: you own the FLOWER, and every ball in it is worth 2 points to you, even the ones the other alliance put there.
+  - So put a late NECTAR on top of a FLOWER the other alliance filled, and take it from them.
+- Balls left in a raised CELL: 2 points each. So the last volley is not wasted even if it does not tip.
+- The GARDEN: 1 point per ball. Put the extra balls there at the end.
+- PARK both robots in about the last 5 s (5 points each). The gamepads rumble with 30 s and 10 s left.
+- **(Measure it)** How long does a full TIP cycle take? If it is under about 20 s, keep going for TIPs and leave the FLOWERs for the last 20 to 25 s.
 
-1. كم كورة تقلب الـ CELL المرفوعة: أول مرة فيها 3 NECTAR، وبعدها تكون فاضية.
-2. وين تطيح الكور بعد الـ TIP، وكم تبعد.
-3. جدول التسديد من Shot Tuner، من 4 إلى 6 مسافات.
-4. وقت السحب من تحت الـ FLOWER (`PICKUP_SECONDS`) ووقت التلقيم (`FEED_SECONDS`).
-5. هل الروبوت يعدي تحت الـ HIVE؟
-   - الـ frame عبارة عن مثلثين وفوقهم عارضة، والـ CELL النازلة متدلية تحت.
-   - لو يعدي، الانتقال بين النصين يصير أقصر بكثير.
-   - BAYGO الحين يعتبر مساحة الـ frame كلها مسكرة، احتياطاً.
-6. تحت كل CELL فيه 4 AprilTags. كاميرا تقدر تكشف الـ TIP بروحها (بدون X) وتصحح موقع الروبوت. هذي الخطوة الجاية.
+## 8. Things to measure on the field
+
+1. How many balls tip the raised CELL: the first time it holds 3 NECTAR, after that it is empty.
+2. Where the balls fall after a TIP, and how far they roll.
+3. The shot table from the Shot Tuner, at 4 to 6 distances.
+4. The time to pull from under a FLOWER (`PICKUP_SECONDS`) and the feeding time (`FEED_SECONDS`).
+5. Can the robot drive under the HIVE?
+   - The frame is two triangles with a beam on top, and the lowered CELL hangs underneath.
+   - If the robot fits, switching halves becomes much shorter.
+   - For now BAYGO treats the whole frame area as closed, to be safe.
+6. There are 4 AprilTags under each CELL. A camera can see a TIP by itself (without X) and correct the robot's position; `RobotVision` does this once the camera is calibrated (BAYGO 11 - Tag Calibration).

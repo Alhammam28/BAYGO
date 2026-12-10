@@ -216,8 +216,10 @@
   }
 
   var currentTab = 'live';
-  var TAB_VIEWS = {live: 'liveView', planner: 'plannerView', paths: 'pathsView', logs: 'logsView', practice: 'practiceView'};
-  var TAB_BUTTONS = {live: 'tabLive', planner: 'tabPlanner', paths: 'tabPaths', logs: 'tabLogs', practice: 'tabPractice'};
+  var TAB_VIEWS = {live: 'liveView', planner: 'plannerView', paths: 'pathsView', logs: 'logsView', practice: 'practiceView',
+    hardware: 'hardwareView'};
+  var TAB_BUTTONS = {live: 'tabLive', planner: 'tabPlanner', paths: 'tabPaths', logs: 'tabLogs', practice: 'tabPractice',
+    hardware: 'tabHardware'};
 
   function currentView() {
     return {live: liveView, planner: planView, paths: visView, logs: logView, practice: practiceView}[currentTab];
@@ -253,6 +255,8 @@
       resizeView(practiceView);
       updatePadStatus();
       renderPracticeHud();
+    } else if (name === 'hardware') {
+      loadHardware();
     } else {
       resizeView(liveView);
     }
@@ -274,27 +278,60 @@
     tuning.version = info.version;
     tuning.savedCount = info.savedCount;
     tuning.storage = info.storage;
-    var signature = info.items.map(function (item) { return item.id; }).join('|');
+    var signature = info.items.map(function (item) { return item.id; }).join('|') + JSON.stringify(info.sections || []);
     if (signature !== tuning.signature) {
       tuning.signature = signature;
       tuning.items = new Map(info.items.map(function (item) { return [item.id, item]; }));
-      buildGroups(info.items);
+      buildGroups(info.items, info.sections || []);
     } else {
       info.items.forEach(function (item) { updateItem(item, false); });
     }
     updateSavedInfo();
   }
 
-  function buildGroups(items) {
+  /** A heading over a section of groups (Drive, Mechanisms, ...), set with BaygoDashboard.section(...). */
+  function addSectionTitle(root, title) {
+    var heading = document.createElement('div');
+    heading.className = 'section-title';
+    heading.textContent = title;
+    root.appendChild(heading);
+  }
+
+  function buildGroups(items, sections) {
     var root = $('groups');
     root.innerHTML = '';
     tuning.rows.clear();
     tuning.groups.clear();
+    var tops = [];
+    items.forEach(function (item) {
+      var top = item.group.split('/')[0] || 'General';
+      if (tops.indexOf(top) < 0) {
+        tops.push(top);
+      }
+    });
+    var placed = {};
+    (sections || []).forEach(function (section) {
+      var members = (section.groups || []).filter(function (name) { return tops.indexOf(name) >= 0 && !placed[name]; });
+      if (!members.length) {
+        return;
+      }
+      addSectionTitle(root, section.title);
+      members.forEach(function (name) {
+        placed[name] = true;
+        createGroup(root, name);
+      });
+    });
+    var rest = tops.filter(function (name) { return !placed[name]; });
+    if (rest.length && Object.keys(placed).length) {
+      addSectionTitle(root, 'More');
+    }
+    rest.forEach(function (name) { createGroup(root, name); });
     items.forEach(function (item) {
       var parts = item.group.split('/');
       var top = parts[0] || 'General';
       var group = tuning.groups.get(top) || createGroup(root, top);
-      var container = group.body;
+      // The group's own values first (motor model, gearing, limits), then each part under its title.
+      var container = group.main;
       if (parts.length > 1) {
         var subName = parts.slice(1).join(' / ');
         container = group.subs.get(subName);
@@ -333,12 +370,15 @@
     details.appendChild(summary);
     var body = document.createElement('div');
     details.appendChild(body);
+    var main = document.createElement('div');
+    main.className = 'group-main';
+    body.appendChild(main);
     details.addEventListener('toggle', function () {
       openGroups[name] = details.open;
       localStorage.setItem('baygo.openGroups', JSON.stringify(openGroups));
     });
     root.appendChild(details);
-    var group = {element: details, body: body, subs: new Map(), counter: counter, count: 0, name: name};
+    var group = {element: details, body: body, main: main, subs: new Map(), counter: counter, count: 0, name: name};
     tuning.groups.set(name, group);
     return group;
   }
@@ -364,10 +404,11 @@
       input.addEventListener('change', function () { commit(row, input.checked ? 'true' : 'false'); });
     } else if (item.type === 'CHOICE') {
       input = document.createElement('select');
-      (item.choices || []).forEach(function (choice) {
+      (item.choices || []).forEach(function (choice, index) {
         var option = document.createElement('option');
         option.value = choice;
-        option.textContent = choice;
+        option.textContent = (item.choiceLabels && item.choiceLabels[index]) || choice;
+        option.title = choice;
         input.appendChild(option);
       });
       control.appendChild(input);
@@ -2993,19 +3034,54 @@
   function renderNotices(packet) {
     var suggestions = packet.suggestions || [];
     var checklist = packet.checklist || {title: '', items: []};
-    var signature = JSON.stringify([suggestions, checklist, tuning.version]);
+    var actions = packet.actions || [];
+    var signature = JSON.stringify([suggestions, checklist, actions, tuning.version]);
     if (signature === notices.signature) {
       return;
     }
     notices.signature = signature;
     var root = $('notices');
     root.innerHTML = '';
+    if (actions.length) {
+      root.appendChild(actionsCard(actions));
+    }
     if (suggestions.length) {
       root.appendChild(suggestionCard(suggestions));
     }
     if (checklist.items && checklist.items.length) {
       root.appendChild(checklistCard(checklist));
     }
+  }
+
+  /** Buttons the running OpMode offers (for example "BAYGO 14 - Zero & Limits": mark an end, zero here). */
+  function actionsCard(actions) {
+    var card = document.createElement('div');
+    card.className = 'notice actions-card';
+    noticeHead(card, (header.opMode || 'OpMode') + ' buttons', 'run on the robot');
+    var groups = [];
+    actions.forEach(function (action) {
+      if (groups.indexOf(action.group) < 0) {
+        groups.push(action.group);
+      }
+    });
+    groups.forEach(function (group) {
+      var row = document.createElement('div');
+      row.className = 'action-row';
+      var label = document.createElement('span');
+      label.className = 'action-group';
+      label.textContent = group;
+      row.appendChild(label);
+      actions.filter(function (action) { return action.group === group; }).forEach(function (action) {
+        var button = smallButton(action.name.replace(group + ': ', ''), action.help || action.name, function () {
+          api('/api/action', {name: action.name}).then(function () {
+            toast(action.name);
+          }).catch(function (error) { toast(error.message, true); });
+        });
+        row.appendChild(button);
+      });
+      card.appendChild(row);
+    });
+    return card;
   }
 
   function noticeHead(card, title, detail) {
@@ -4354,6 +4430,121 @@
     });
   }
 
+  // ------------------------------------------------------------------ hardware (motors, gearboxes, servos)
+
+  var hardware = {brand: 'ALL', data: null, timer: null};
+  var BRAND_NAMES = {ALL: 'All', GOBILDA: 'goBILDA', REV: 'REV', AXON: 'Axon'};
+
+  function loadHardware() {
+    clearTimeout(hardware.timer);
+    api('/api/hardware').then(function (data) {
+      hardware.data = data;
+      renderHardware();
+    }).catch(function (error) {
+      $('hwParts').textContent = 'Could not read the hardware list: ' + error.message;
+    }).then(function () {
+      if (currentTab === 'hardware') {
+        hardware.timer = setTimeout(loadHardware, 2500);   // Tuning changes show here too
+      }
+    });
+  }
+
+  function cell(row, text, className) {
+    var element = document.createElement(row.parentNode && row.parentNode.tagName === 'THEAD' ? 'th' : 'td');
+    element.textContent = text;
+    if (className) {
+      element.className = className;
+    }
+    row.appendChild(element);
+    return element;
+  }
+
+  function fillTable(table, headings, rows) {
+    table.innerHTML = '';
+    var head = document.createElement('thead');
+    var headRow = document.createElement('tr');
+    head.appendChild(headRow);
+    headings.forEach(function (heading) { cell(headRow, heading); });
+    table.appendChild(head);
+    var body = document.createElement('tbody');
+    rows.forEach(function (values) {
+      var row = document.createElement('tr');
+      body.appendChild(row);
+      values.forEach(function (value, index) { cell(row, value, index === 0 ? 'hw-brand' : index > 1 ? 'mono' : ''); });
+    });
+    table.appendChild(body);
+  }
+
+  function renderHardware() {
+    var data = hardware.data;
+    if (!data) {
+      return;
+    }
+    var parts = $('hwParts');
+    parts.innerHTML = '';
+    if (!data.parts.length) {
+      var empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'No parts registered: BaygoDashboard.part("Turret", BaygoConfig.TURRET) in BaygoConfig.registerTuning().';
+      parts.appendChild(empty);
+    }
+    data.parts.forEach(function (part) {
+      var card = document.createElement('div');
+      card.className = 'hw-part';
+      var title = document.createElement('b');
+      title.textContent = part.name;
+      card.appendChild(title);
+      Object.keys(part.info || {}).forEach(function (key) {
+        var row = document.createElement('div');
+        row.className = 'hw-row';
+        var name = document.createElement('span');
+        name.textContent = key;
+        var value = document.createElement('span');
+        value.className = key === 'motor' || key === 'servo' || key === 'motors' ? 'hw-model' : 'mono';
+        value.textContent = String(part.info[key]);
+        row.appendChild(name);
+        row.appendChild(value);
+        card.appendChild(row);
+      });
+      parts.appendChild(card);
+    });
+    var brands = $('hwBrands');
+    if (!brands.children.length) {
+      Object.keys(BRAND_NAMES).forEach(function (brand) {
+        var button = document.createElement('button');
+        button.textContent = BRAND_NAMES[brand];
+        button.addEventListener('click', function () {
+          hardware.brand = brand;
+          renderHardware();
+        });
+        brands.appendChild(button);
+      });
+    }
+    Array.prototype.forEach.call(brands.children, function (button, index) {
+      button.classList.toggle('active', Object.keys(BRAND_NAMES)[index] === hardware.brand);
+    });
+    function wanted(item) {
+      return hardware.brand === 'ALL' || item.brand === hardware.brand;
+    }
+    var motors = data.motors.filter(wanted);
+    var servos = data.servos.filter(wanted);
+    // A brand without motors (Axon) or servos shows only what it makes.
+    $('hwMotors').classList.toggle('hidden', !motors.length);
+    $('hwMotorsTitle').classList.toggle('hidden', !motors.length);
+    $('hwServos').classList.toggle('hidden', !servos.length);
+    $('hwServosTitle').classList.toggle('hidden', !servos.length);
+    fillTable($('hwMotors'), ['Brand', 'Motor and gearbox', 'Ratio', 'Free speed', 'Ticks / turn', 'Stall torque', 'enum'],
+      motors.map(function (motor) {
+        return [BRAND_NAMES[motor.brand] || motor.brand, motor.label, motor.gearRatio + ' : 1', motor.freeRpm + ' rpm',
+          String(motor.ticks), motor.stallTorqueNm + ' N m', motor.id];
+      }));
+    fillTable($('hwServos'), ['Brand', 'Servo', 'Travel', 'Pulses', 'Speed (6 V)', 'Torque (6 V)', 'enum'],
+      servos.map(function (servo) {
+        return [BRAND_NAMES[servo.brand] || servo.brand, servo.label, servo.rangeDegrees + ' deg',
+          servo.pulseMinUs + '-' + servo.pulseMaxUs + ' us', servo.secondsPer60 + ' s / 60 deg', servo.torqueKgCm + ' kg cm', servo.id];
+      }));
+  }
+
   // ------------------------------------------------------------------ BAYMAX (the team's namesake from Big Hero 6)
 
   var BAYMAX_SAYS = {
@@ -4967,6 +5158,7 @@
     $('tabPaths').addEventListener('click', function () { showTab('paths'); });
     $('tabLogs').addEventListener('click', function () { showTab('logs'); });
     $('tabPractice').addEventListener('click', function () { showTab('practice'); });
+    $('tabHardware').addEventListener('click', function () { showTab('hardware'); });
     $('search').addEventListener('input', filterRows);
     $('saveButton').addEventListener('click', function () {
       api('/api/save', {}).then(function (reply) {
@@ -5019,7 +5211,9 @@
       copyText(code).then(function (ok) { toast((ok ? 'Copied: ' : '') + code); });
     });
     window.addEventListener('resize', function () {
-      resizeView(currentView());
+      if (currentView()) {
+        resizeView(currentView());
+      }
       scheduleDraw();
     });
     document.addEventListener('keydown', function (event) {

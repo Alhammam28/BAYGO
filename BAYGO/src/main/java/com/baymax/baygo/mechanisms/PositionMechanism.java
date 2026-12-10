@@ -7,9 +7,13 @@ import com.baymax.baygo.dashboard.Tune;
 import com.baymax.baygo.geometry.MathUtil;
 import com.baymax.baygo.hardware.FtcMotors;
 import com.baymax.baygo.hardware.MotorGroup;
+import com.baymax.baygo.hardware.MotorModel;
+import com.baymax.baygo.hardware.PartInfo;
 import com.baymax.baygo.util.Clock;
 
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Position control for anything that goes to a position: a slide or lift (inches), an arm or a
@@ -17,14 +21,16 @@ import java.util.Locale;
  * <p>Power = feedforward (gravity kG, kV / kA along a motion profile, kS) + PIDF on the position
  * error. Soft limits, a smooth motion profile (top speed and acceleration), rest at the bottom,
  * manual control with the stick, and homing against the bottom stop. Every value is live on the
- * dashboard.
+ * dashboard. Pick the motor from {@link MotorModel} and BAYGO works out the ticks per inch or per
+ * degree; the zero and the limits can be set on the robot ({@link Calibratable}, "BAYGO 14 - Zero &amp;
+ * Limits").
  * <pre>
  * PositionMechanism lift = new PositionMechanism(hardwareMap, BaygoConfig.SLIDE);
  * lift.setTarget(20);      // inches
  * lift.update();           // every loop
  * </pre>
  */
-public class PositionMechanism {
+public class PositionMechanism implements Calibratable {
     public enum Gravity {
         /** No gravity to hold (a turret, a slide lying flat). */
         NONE,
@@ -45,9 +51,15 @@ public class PositionMechanism {
         HOMING
     }
 
-    public static class Config {
+    public static class Config implements PartInfo {
         public final MotorGroup.Config motors = new MotorGroup.Config();
-        @Tune(min = 0, help = "Encoder ticks per unit: per inch for a slide, per degree for an arm")
+        @Tune(help = "The motor and its gearbox (CUSTOM: type ticksPerUnit yourself)")
+        public MotorModel motorModel = MotorModel.CUSTOM;
+        @Tune(min = 0.001, step = 0.001, help = "Output turns per motor turn after the motor's gearbox (belts, gears, sprockets). 1 = direct")
+        public double gearRatio = 1;
+        @Tune(min = 0, step = 0.05, help = "Slide: spool or pulley diameter, inches (units are inches). 0 = arm or pivot (units are degrees)")
+        public double spoolDiameter = 0;
+        @Tune(min = 0, help = "Encoder ticks per unit: per inch for a slide, per degree for an arm (set from motorModel unless CUSTOM)")
         public double ticksPerUnit = 1;
         @Tune(help = "Position when the encoder reads 0: where it is at power-on or when the encoder is reset (units)")
         public double startPosition = 0;
@@ -117,6 +129,7 @@ public class PositionMechanism {
         }
 
         public Config ticksPerUnit(double ticks) {
+            motorModel = MotorModel.CUSTOM;
             ticksPerUnit = ticks;
             return this;
         }
@@ -126,14 +139,80 @@ public class PositionMechanism {
          * 537.7), {@code gearRatio} spool turns per motor turn, and the spool diameter in inches.
          */
         public Config spool(double ticksPerMotorTurn, double gearRatio, double spoolDiameterInches) {
+            motorModel = MotorModel.CUSTOM;
+            this.gearRatio = gearRatio;
+            spoolDiameter = spoolDiameterInches;
             ticksPerUnit = ticksPerMotorTurn / (gearRatio * Math.PI * spoolDiameterInches);
+            return this;
+        }
+
+        /** A slide on a spool with a motor from the list: {@code spool(MotorModel.GOBILDA_312_RPM, 1, 1.5)}. */
+        public Config spool(MotorModel model, double gearRatio, double spoolDiameterInches) {
+            motorModel = model;
+            this.gearRatio = gearRatio;
+            spoolDiameter = spoolDiameterInches;
+            applyModel();
             return this;
         }
 
         /** An arm: degrees. {@code gearRatio} arm turns per motor turn. */
         public Config degrees(double ticksPerMotorTurn, double gearRatio) {
+            motorModel = MotorModel.CUSTOM;
+            this.gearRatio = gearRatio;
+            spoolDiameter = 0;
             ticksPerUnit = ticksPerMotorTurn / (gearRatio * 360.0);
             return this;
+        }
+
+        /** An arm or pivot in degrees with a motor from the list: {@code degrees(MotorModel.REV_HD_HEX_60, 1)}. */
+        public Config degrees(MotorModel model, double gearRatio) {
+            motorModel = model;
+            this.gearRatio = gearRatio;
+            spoolDiameter = 0;
+            applyModel();
+            return this;
+        }
+
+        /** Works out ticksPerUnit from the motor model, gearRatio and spoolDiameter (nothing for CUSTOM). */
+        public void applyModel() {
+            if (motorModel == null || motorModel.isCustom() || !(gearRatio > 0)) {
+                return;
+            }
+            double perOutputTurn = motorModel.ticksPerOutputTurn(gearRatio);
+            ticksPerUnit = spoolDiameter > 0 ? perOutputTurn / (Math.PI * spoolDiameter) : perOutputTurn / 360.0;
+        }
+
+        /** "in" for a slide on a spool, "deg" for an arm (and "units" when it cannot tell). */
+        public String unit() {
+            if (spoolDiameter > 0) {
+                return "in";
+            }
+            return motorModel == null || motorModel.isCustom() ? (gravity == Gravity.ARM ? "deg" : "units") : "deg";
+        }
+
+        @Override
+        public Map<String, Object> partInfo() {
+            Map<String, Object> info = new LinkedHashMap<>();
+            MotorModel model = motorModel == null ? MotorModel.CUSTOM : motorModel;
+            info.put("motor", model.isCustom() ? "custom" : model.label);
+            String unit = unit();
+            if (!model.isCustom()) {
+                info.put("gearing after the motor", String.format(Locale.US, "%.2f : 1", 1 / gearRatio));
+                double outputRpm = model.freeRpm * gearRatio;
+                if (spoolDiameter > 0) {
+                    info.put("spool", String.format(Locale.US, "%.2f in", spoolDiameter));
+                    info.put("top speed", String.format(Locale.US, "%.1f in/s", outputRpm / 60 * Math.PI * spoolDiameter));
+                    info.put("pull at stall", String.format(Locale.US, "%.1f lbf",
+                            model.stallTorqueNm / gearRatio / (spoolDiameter / 2 * 0.0254) / 4.448));
+                } else {
+                    info.put("top speed", String.format(Locale.US, "%.0f deg/s", outputRpm * 6));
+                    info.put("stall torque at the output", String.format(Locale.US, "%.2f N m", model.stallTorqueNm / gearRatio));
+                }
+            }
+            info.put("ticks per " + unit, String.format(Locale.US, "%.3f", ticksPerUnit));
+            info.put("limits", String.format(Locale.US, "%.2f to %.2f %s", Math.min(min, max), Math.max(min, max), unit));
+            info.put("motors", motors.namesText());
+            return info;
         }
 
         public Config limits(double lowest, double highest) {
@@ -238,6 +317,7 @@ public class PositionMechanism {
         this.motors = motors;
         this.config = config;
         this.clock = clock;
+        config.applyModel();
         controller = new PIDFController(config.pidf);
         target = getPosition();
         reference = target;
@@ -349,6 +429,7 @@ public class PositionMechanism {
         double now = clock.seconds();
         double dt = Double.isNaN(lastTime) ? 0.02 : MathUtil.clamp(now - lastTime, 1e-3, 0.1);
         lastTime = now;
+        config.applyModel();
         if (!motors.isAvailable()) {
             return;
         }
@@ -575,5 +656,111 @@ public class PositionMechanism {
 
     private double safeTicks() {
         return Math.abs(config.ticksPerUnit) < 1e-9 ? 1 : config.ticksPerUnit;
+    }
+
+    // ---------------------------------------------------------------- zero and limits (Calibratable)
+
+    private boolean free;
+    /** Ends marked by hand in this run (they move with the mechanism when the zero is set). */
+    private boolean lowerMarked;
+    private boolean upperMarked;
+
+    @Override
+    public String unit() {
+        return config.unit();
+    }
+
+    @Override
+    public double position() {
+        return getPosition();
+    }
+
+    @Override
+    public double lowerLimit() {
+        return Math.min(config.min, config.max);
+    }
+
+    @Override
+    public double upperLimit() {
+        return Math.max(config.min, config.max);
+    }
+
+    /** true: motors off and coasting so it moves by hand (the encoder keeps counting). false: hold here. */
+    @Override
+    public void setFree(boolean makeFree) {
+        free = makeFree;
+        if (makeFree) {
+            stop();
+            motors.setBrake(false);
+        } else {
+            motors.setBrake(config.motors.brake);
+            hold();
+        }
+    }
+
+    @Override
+    public boolean isFree() {
+        return free;
+    }
+
+    /**
+     * It is at startPosition now (all the way down for a slide): the encoders are reset here. Ends
+     * marked by hand in this run stay at the same places, so the order of zero and ends does not matter.
+     */
+    @Override
+    public void zeroHere() {
+        double shift = config.startPosition - getPosition();
+        motors.resetEncoders();
+        if (lowerMarked) {
+            config.min += shift;
+        }
+        if (upperMarked) {
+            config.max += shift;
+        }
+        controller.reset();
+        target = config.startPosition;   // known after the reset: no stale read right after it
+        reference = target;
+        referenceVelocity = 0;
+    }
+
+    /** This end of travel becomes the upper or lower limit (kept in order). */
+    @Override
+    public void setLimitHere(boolean upper) {
+        double here = getPosition();
+        if (upper) {
+            config.max = here;
+            upperMarked = true;
+        } else {
+            config.min = here;
+            lowerMarked = true;
+        }
+        if (config.min > config.max) {
+            double swap = config.min;
+            config.min = config.max;
+            config.max = swap;
+            boolean marked = lowerMarked;
+            lowerMarked = upperMarked;
+            upperMarked = marked;
+        }
+    }
+
+    @Override
+    public void forgetMarks() {
+        lowerMarked = false;
+        upperMarked = false;
+    }
+
+    /** Moves the target with a stick, inside the limits. */
+    @Override
+    public void jog(double stick, double dt) {
+        if (free && Math.abs(stick) >= 0.05) {
+            setFree(false);
+        }
+        manual(stick);
+    }
+
+    @Override
+    public String[] calibrationFields() {
+        return new String[] {"min", "max"};
     }
 }

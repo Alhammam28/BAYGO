@@ -484,6 +484,33 @@ details.group[open] > summary::before { transform: rotate(90deg); }
   }
 }
 
+/* ---------------------------------------------------------------- tuning sections, OpMode buttons, hardware */
+
+.section-title { margin: 14px 2px 6px; color: var(--accent-text); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.4px; }
+.section-title:first-child { margin-top: 2px; }
+.notice.actions-card { border-color: rgba(209, 36, 42, 0.5); background: linear-gradient(135deg, rgba(209, 36, 42, 0.12), rgba(209, 36, 42, 0.02)); }
+.action-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.action-group { min-width: 64px; font-weight: 700; color: var(--text-2); }
+
+.hardware { height: calc(100vh - 56px); display: grid; gap: 12px; padding: 12px; grid-template-columns: minmax(320px, 430px) minmax(0, 1fr); }
+.hw-robot, .hw-catalog { min-height: 0; }
+.hw-parts { display: flex; flex-direction: column; gap: 10px; overflow: auto; min-height: 0; }
+.hw-part { border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; }
+.hw-part > b { font-size: 13.5px; margin-bottom: 2px; }
+.hw-row { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; font-size: 12px; }
+.hw-row span:first-child { color: var(--muted); white-space: nowrap; }
+.hw-row span:last-child { text-align: end; }
+.hw-model { color: var(--chip); font-weight: 600; }
+.hw-tables { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.hw-title { font-weight: 700; margin-top: 6px; }
+.hw-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.hw-table th { text-align: start; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; padding: 6px 8px; border-bottom: 1px solid var(--line-2); position: sticky; top: 0; background: var(--panel); }
+.hw-table td { padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.hw-table tr:hover td { background: rgba(255, 255, 255, 0.03); }
+.hw-table td.hw-brand { color: var(--text-2); font-weight: 700; }
+.hw-table td:last-child { color: var(--muted); font-size: 11px; }
+#hwBrands button.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
 /* ---------------------------------------------------------------- small screens */
 
 @media (max-width: 1150px) {
@@ -826,3 +853,7 @@ details.group[open] > summary::before { transform: rotate(90deg); }
 .hud-tile.warn b { color: var(--warn); }
 .hud-tile.compact b { font-size: 18px; }
 button:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-width: 1150px) {
+  .hardware { height: auto; grid-template-columns: 1fr; }
+}
