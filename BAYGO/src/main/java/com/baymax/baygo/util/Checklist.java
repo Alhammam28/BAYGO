@@ -45,6 +45,21 @@ public class Checklist {
         return item == null ? Status.WAIT : (Status) item[0];
     }
 
+    /** The detail text of a check ("" when there is none). */
+    public String detail(String name) {
+        Object[] item = items.get(name);
+        return item == null ? "" : (String) item[1];
+    }
+
+    /** The checks in the order they were added. */
+    public List<String> names() {
+        return new ArrayList<>(items.keySet());
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
     public int count(Status status) {
         int count = 0;
         for (Object[] item : items.values()) {

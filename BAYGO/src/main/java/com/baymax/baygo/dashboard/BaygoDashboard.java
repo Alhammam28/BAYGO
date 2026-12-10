@@ -223,6 +223,51 @@ public final class BaygoDashboard {
         DATA.clearChecklist();
     }
 
+    // ---------------------------------------------------------------- BAYMAX
+
+    /** A Scan or "satisfied" from the page counts for this long, so an old click does nothing later. */
+    private static final long REQUEST_NANOS = 5_000_000_000L;
+    private static volatile long scanRequestedAt;
+    private static volatile long satisfiedAt;
+
+    /** BAYMAX's report for the page's healthcare panel (com.baymax.baygo.baymax.Baymax sends it). */
+    public static void care(java.util.Map<String, Object> report) {
+        if (active) {
+            DATA.care(report);
+        }
+    }
+
+    /** Fist bump on the page: "Ba-la-la-la-la". */
+    public static void fistBump() {
+        if (active) {
+            DATA.fistBump();
+        }
+    }
+
+    /** The page's Scan button: the running OpMode's BAYMAX scans on its next loop. */
+    static void requestScan() {
+        scanRequestedAt = System.nanoTime();
+    }
+
+    /** The page said "I am satisfied with my care". */
+    static void requestSatisfied() {
+        satisfiedAt = System.nanoTime();
+    }
+
+    /** True once per Scan click (made in the last few seconds). BAYMAX calls it. */
+    public static synchronized boolean takeScanRequest() {
+        boolean fresh = scanRequestedAt != 0 && System.nanoTime() - scanRequestedAt < REQUEST_NANOS;
+        scanRequestedAt = 0;
+        return fresh;
+    }
+
+    /** True once per "I am satisfied with my care" (made in the last few seconds). BAYMAX calls it. */
+    public static synchronized boolean takeSatisfied() {
+        boolean fresh = satisfiedAt != 0 && System.nanoTime() - satisfiedAt < REQUEST_NANOS;
+        satisfiedAt = 0;
+        return fresh;
+    }
+
     /** A line in the dashboard log. */
     public static void log(String message) {
         DATA.log(message);

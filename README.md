@@ -43,6 +43,7 @@ robot.addTelemetry(telemetry);
 | **BAYGO Dashboard** | تعديل كل القيم والروبوت شغال، رسومات، خريطة الموسم، Auto Planner، Visualizer، وتسجيل كل مباراة وإعادتها |
 | **تطبيق للابتوب** | نفس الداشبورد بدون روبوت، وتدريب السائقين بدراعة (مع روبوت دفاع يدفك) |
 | **أمان** | فلتر لقراءات الـ odometry الغلط، حماية الموتورات لو علقت، وفحص قبل المباراة (البطارية والأعطال) |
+| **وضع BAYMAX** | بايماكس يراقب الروبوت: **Ow!** مع كل تعليق أو صدمة، مقياس ألم 0-10 مع التشخيص والعلاج، حماية البطارية الضعيفة، شريحة **KARATE** للدفاع (تترك العصي ويثبت مكانه)، "Look for a new angle" لما ينسد الطريق، وfist bump لما يخلص الأوتو أو يركن |
 
 <table>
   <tr>
@@ -60,6 +61,14 @@ robot.addTelemetry(telemetry);
   <tr>
     <td align="center">Visualizer</td>
     <td align="center">تدريب السائقين</td>
+  </tr>
+  <tr>
+    <td><img src="BAYGO/docs/baygo_baymax.png" alt="BAYMAX"></td>
+    <td><img src="BAYGO/docs/baygo_karate.png" alt="Karate stance"></td>
+  </tr>
+  <tr>
+    <td align="center">لوحة BAYMAX: مقياس الألم والتشخيص</td>
+    <td align="center">شريحة KARATE: الروبوت ثابت والدفاع يدفه</td>
   </tr>
 </table>
 
@@ -107,7 +116,7 @@ robot.addTelemetry(telemetry);
 gradlew :BAYGO:testDebugUnitTest
 ```
 
-131 اختبار محاكاة: المسارات، الأوتو، التثبيت، الميكانزمات، الداشبورد، وحالات الأعطال.
+143 اختبار محاكاة: المسارات، الأوتو، التثبيت، الميكانزمات، الداشبورد، BAYMAX، وحالات الأعطال.
 
 ---
 
@@ -123,12 +132,14 @@ gradlew :BAYGO:testDebugUnitTest
 - **Auto-tuning**: drivetrain, flywheel, turret, spot lock, mechanism kG / kV / PID, and automatic motor direction checks.
 - **BAYGO Dashboard**: live tuning of every value, graphs, the season field map, Auto Planner, path Visualizer, match logs with replay.
 - **Windows app**: the dashboard offline plus a driver practice simulator (with a defense bot). Download it from [Releases](../../releases/latest).
+- **BAYMAX mode** (our team is named after Big Hero 6's Baymax): an "Ow!" log for every jam, stall, block or shove, a 0-10 pain scale with diagnosis and treatment, low battery care against brown-outs, a HEALTHCARE / KARATE chip on L3 (KARATE: let go of the sticks and the robot plants itself), "look for a new angle" when a spot lock is blocked, and a gamepad fist bump.
 
-Quick start: open this folder in Android Studio, set your hardware in `BaygoConfig.java`, deploy **TeamCode**, then run the `BAYGO 0` to `BAYGO 13` tuning OpModes in order. The full documentation is in Arabic: [`BAYGO/README.md`](BAYGO/README.md). Status: alpha, simulation-tested (131 tests), not yet run on a real robot.
+Quick start: open this folder in Android Studio, set your hardware in `BaygoConfig.java`, deploy **TeamCode**, then run the `BAYGO 0` to `BAYGO 13` tuning OpModes in order. The full documentation is in Arabic: [`BAYGO/README.md`](BAYGO/README.md). Status: alpha, simulation-tested (143 tests), not yet run on a real robot.
 
 ## Credits
 
 - [*FIRST* Tech Challenge SDK](https://github.com/FIRST-Tech-Challenge/FtcRobotController) (`FtcRobotController/`, under FIRST's license in [`LICENSE`](LICENSE)).
 - Ideas from [Pedro Pathing](https://pedropathing.com) and FTC Dashboard; BAYGO's code is our own.
 - Font: Alexandria (SIL Open Font License, `BAYGO/src/main/resources/com/baymax/baygo/dashboard/web/brand/OFL.txt`).
+- Big Hero 6 and Baymax belong to Disney. BAYGO quotes a few of Baymax's lines as a fan tribute from a team named after him; the faces and sounds are simple shapes and tones made for BAYGO, no film images or audio.
 - BAYGO (`BAYGO/`, `TeamCode/.../baygo/`, `DashboardApp/`) © 2026 BAYMAX Robotics Team · [baymaxftc.com](https://baymaxftc.com)

@@ -4,6 +4,8 @@ import com.baymax.baygo.Baygo;
 import com.baymax.baygo.actions.Action;
 import com.baymax.baygo.actions.ActionRunner;
 import com.baymax.baygo.actions.Actions;
+import com.baymax.baygo.baymax.Baymax;
+import com.baymax.baygo.baymax.FistBump;
 import com.baymax.baygo.follower.Follower;
 import com.baymax.baygo.geometry.Pose;
 import com.baymax.baygo.robot.BaygoRobot;
@@ -39,7 +41,8 @@ import org.firstinspires.ftc.teamcode.baygo.Shooter;
  * Point the turret forward before pressing INIT.
  * <p>The routines are the steps of {@link BioBuzzAutoPlan}: the dashboard's Auto Planner simulates
  * exactly these steps, so check a routine there before running it. With a webcam ("Webcam 1") the
- * AprilTags correct the pose and read the HIVE state while it runs.
+ * AprilTags correct the pose and read the HIVE state while it runs. When every step is done before
+ * the buzzer, BAYMAX gives the drivers a fist bump (ba-la-la-la-la).
  */
 @Autonomous(name = "BIOBUZZ Auto", group = "BAYGO")
 public class BioBuzzAuto extends LinearOpMode {
@@ -102,7 +105,8 @@ public class BioBuzzAuto extends LinearOpMode {
             telemetry.addData("Place robot at", start.pose(alliance));
             telemetry.addData("Shooter", shooter.status());
             telemetry.addData("Camera", vision.status());
-            robot.addPreMatchChecks(telemetry);
+            robot.addBattery(telemetry);
+            robot.baymax().addCheckup(telemetry);
             telemetry.update();
         }
         if (isStopRequested()) {
@@ -138,6 +142,17 @@ public class BioBuzzAuto extends LinearOpMode {
         }
         shooter.stop();
         activeRobot.saveForTeleOp();
+        if (opModeIsActive() && !runner.isBusy()) {
+            // Every step done before the buzzer: a fist bump for the drivers. Ba-la-la-la-la.
+            FistBump.play(gamepad1, gamepad2);
+            activeRobot.baymax().fistBump();
+            double until = getRuntime() + FistBump.durationMs() / 1000.0;
+            while (opModeIsActive() && getRuntime() < until) {
+                activeRobot.update();
+                telemetry.addLine(Baymax.FIST_BUMP);
+                telemetry.update();
+            }
+        }
         vision.close();
     }
 

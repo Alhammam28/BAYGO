@@ -110,6 +110,9 @@
     connection.state = state;
     $('connDot').className = 'dot' + (state === 'live' ? ' live' : state === 'offline' ? '' : ' wait');
     $('connText').textContent = state;
+    if (typeof renderBaymaxButton === 'function') {
+      renderBaymaxButton();
+    }
   }
 
   function setOpMode(name, state) {
@@ -817,13 +820,28 @@
     }
   }
 
-  /** Robot square with its front marked; fill null draws an outline only. */
+  /**
+   * Robot square with its front marked; fill null draws an outline only. Our robot (BAYMAX yellow)
+   * gets BAYMAX's face looking forward, and red armor while the KARATE chip is in.
+   */
   function drawRobot(context, view, x, y, heading, size, fill, stroke, scale) {
     var center = toScreen(view, x, y);
     var half = size * scale / 2;
+    var ours = !!fill && fill.toUpperCase() === '#F2C230';
+    var face = ours && baymax.face;
     context.save();
     context.translate(center[0], center[1]);
     context.rotate(-(heading + (view.turn || 0) * Math.PI / 2));
+    if (ours && (view === liveView || view === practiceView) && baymax.chip === 'KARATE') {
+      context.save();
+      context.lineWidth = Math.max(2.5, scale * 0.9);
+      context.strokeStyle = '#D1242A';
+      context.shadowColor = 'rgba(209, 36, 42, 0.7)';
+      context.shadowBlur = 12;
+      roundRect(context, -half * 1.22, -half * 1.22, half * 2.44, half * 2.44, half * 0.34);
+      context.stroke();
+      context.restore();
+    }
     if (fill) {
       context.shadowColor = 'rgba(0, 0, 0, 0.45)';
       context.shadowBlur = 10;
@@ -840,10 +858,28 @@
     context.strokeStyle = stroke || '#18181A';
     context.stroke();
     context.setLineDash([]);
-    context.beginPath();
-    context.moveTo(0, 0);
-    context.lineTo(half * 1.05, 0);
-    context.stroke();
+    if (face) {
+      // BAYMAX's face: two dots joined by a line, near the front edge, looking where the robot drives.
+      var eyeX = half * 0.5;
+      var spread = half * 0.42;
+      var eyeSize = Math.max(1.6, half * 0.14);
+      context.fillStyle = '#18181A';
+      context.lineWidth = Math.max(1, half * 0.06);
+      context.beginPath();
+      context.moveTo(eyeX, -spread);
+      context.lineTo(eyeX, spread);
+      context.stroke();
+      [-spread, spread].forEach(function (eyeY) {
+        context.beginPath();
+        context.arc(eyeX, eyeY, eyeSize, 0, Math.PI * 2);
+        context.fill();
+      });
+    } else {
+      context.beginPath();
+      context.moveTo(0, 0);
+      context.lineTo(half * 1.05, 0);
+      context.stroke();
+    }
     context.beginPath();
     context.moveTo(half * 1.05, -half * 0.32);
     context.lineTo(half * 1.55, 0);
@@ -1251,6 +1287,7 @@
     }
     liveLayers = packet.layers || {};
     renderNotices(packet);
+    updateBaymax(packet);
     if (typeof values['loop/hz'] === 'number') {
       smoothedHz = smoothedHz ? smoothedHz * 0.8 + values['loop/hz'] * 0.2 : values['loop/hz'];
       $('loopHz').textContent = Math.round(smoothedHz);
@@ -3832,7 +3869,7 @@
   // Up12 Down13 Left14 Right15).
   var KEY_BUTTONS = {
     KeyR: 4, KeyT: 4, Space: 7, KeyF: 6, ShiftLeft: 5, ShiftRight: 5, Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3,
-    Digit5: 10, Digit6: 11, KeyG: 8, ArrowUp: 12, ArrowDown: 13, ArrowLeft: 14, ArrowRight: 15
+    Digit5: 10, KeyK: 10, Digit6: 11, KeyG: 8, ArrowUp: 12, ArrowDown: 13, ArrowLeft: 14, ArrowRight: 15
   };
 
   function initPractice() {
@@ -3951,6 +3988,13 @@
     return ['Spot ' + label, spot, (state === 'LOCKED' ? 'ok' : state === 'BLOCKED' ? 'bad' : 'warn') + ' compact'];
   }
 
+  /** HEALTHCARE (green, normal driving) or KARATE (red: defense, the stance). */
+  function chipTile(values) {
+    var chip = values['drive/chip'] || 'HEALTHCARE';
+    var karate = chip === 'KARATE';
+    return ['Chip (L3 / K)', karate ? 'KARATE' : 'HEALTHCARE', (karate ? 'karate' : 'healthcare') + ' compact'];
+  }
+
   function renderPracticeHud() {
     var values = telemetry.values || {};
     var time = typeof values['practice/time'] === 'number' ? values['practice/time'] : 120;
@@ -3962,8 +4006,13 @@
       ['Loaded', values['practice/loaded'] || 0, ''],
       ['Shot', ready ? 'READY' : (values['shooter/why'] || '-'), ready ? 'ok' : 'bad'],
       ['CELL up', values['hive/upCell'] || '-', ''],
-      spotTile(values)
+      spotTile(values),
+      chipTile(values)
     ];
+    var care = baymax.care;
+    if (care) {
+      tiles.push(['BAYMAX', care.pain + '/10', painClass(care.pain) + ' compact']);
+    }
     var defense = values['practice/defense'];
     if (defense && defense !== 'OFF') {
       var pushed = typeof values['practice/pushedOff'] === 'number' ? values['practice/pushedOff'] : 0;
@@ -4059,7 +4108,7 @@
       if (currentTab !== 'practice' || ['INPUT', 'SELECT', 'TEXTAREA'].indexOf(document.activeElement.tagName) >= 0) {
         return;
       }
-      if (/^(Key[WASDQERFGT]|Digit[1-6]|Space|Arrow\w+|Shift\w+)$/.test(event.code)) {
+      if (/^(Key[WASDQERFGTK]|Digit[1-6]|Space|Arrow\w+|Shift\w+)$/.test(event.code)) {
         practice.keys[event.code] = true;
         event.preventDefault();
       }
@@ -4305,6 +4354,542 @@
     });
   }
 
+  // ------------------------------------------------------------------ BAYMAX (the team's namesake from Big Hero 6)
+
+  var BAYMAX_SAYS = {
+    hello: 'Hello. I am BAYMAX, your personal robot healthcare companion.',
+    ow: 'I was alerted to the need for medical attention when you said "Ow."',
+    scanning: 'I will scan you now.',
+    scanned: 'Scan complete.',
+    satisfied: 'I am satisfied with my care.',
+    fist: 'Fist bump. Ba-la-la-la-la.',
+    noPatient: 'No patient yet: start an OpMode that drives with BaygoRobot (TeleOp, Auto or Practice) and I will look after it.',
+    unreachable: 'I cannot reach the robot.',
+    newAngle: 'Look for a new angle.',
+    hairy: 'Hairy baby.'
+  };
+  var PAIN_WORDS = ['no pain', 'a little sore', 'a little sore', 'it hurts', 'it hurts', 'hurts a lot', 'hurts a lot',
+    'badly hurt', 'badly hurt', 'worst pain', 'worst pain'];
+
+  var baymax = {
+    care: null, open: false, says: BAYMAX_SAYS.hello, fistBumps: null, lastOwId: null, owUntil: 0,
+    chip: null, lockState: null, clicks: [], typed: '', audio: null, fistTimer: null,
+    sound: localStorage.getItem('baygo.sound') !== 'off',
+    face: localStorage.getItem('baygo.robotFace') !== 'off'
+  };
+
+  function painColor(pain) {
+    return pain <= 2 ? '#22c55e' : pain <= 6 ? '#F2C230' : '#ef4444';
+  }
+
+  function painClass(pain) {
+    return pain <= 2 ? 'ok' : pain <= 6 ? 'warn' : 'bad';
+  }
+
+  /** A face for the pain scale: a smile at 0, a frown and a tear at 10 (simple shapes drawn here). */
+  function painFaceSvg(pain) {
+    var curve = 31 + 6 - pain * 1.2;
+    var brows = pain >= 6 ? '<path d="M10 12 L17 14.5 M29 14.5 L36 12" stroke="#18181A" stroke-width="2.2" stroke-linecap="round"/>' : '';
+    var tear = pain >= 9 ? '<ellipse cx="13.5" cy="26" rx="2.2" ry="3.2" fill="#38bdf8"/>' : '';
+    return '<svg viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="21" fill="' + painColor(pain) + '"/>' + brows +
+      '<circle cx="15" cy="19.5" r="2.7" fill="#18181A"/><circle cx="31" cy="19.5" r="2.7" fill="#18181A"/>' + tear +
+      '<path d="M13 31 Q23 ' + curve + ' 33 31" fill="none" stroke="#18181A" stroke-width="2.6" stroke-linecap="round"/></svg>';
+  }
+
+  function buildPainScale() {
+    var scale = $('bmScale');
+    scale.innerHTML = '';
+    for (var level = 0; level <= 10; level++) {
+      var cell = document.createElement('div');
+      cell.className = 'bm-level';
+      cell.style.color = painColor(level);
+      cell.innerHTML = painFaceSvg(level) + '<b>' + level + '</b>';
+      cell.title = level + ': ' + PAIN_WORDS[level];
+      scale.appendChild(cell);
+    }
+  }
+
+  function baymaxMood() {
+    var care = baymax.care;
+    return {
+      sleeping: connection.state !== 'live',
+      tired: !!(care && care.lowBattery),
+      karate: !!(care && care.chip === 'KARATE'),
+      worried: !!(care && care.pain >= 4),
+      ow: Date.now() < baymax.owUntil
+    };
+  }
+
+  function applyMood(element, mood) {
+    element.classList.toggle('sleeping', mood.sleeping);
+    element.classList.toggle('live', !mood.sleeping);
+    element.classList.toggle('tired', mood.tired);
+    element.classList.toggle('karate', mood.karate);
+    element.classList.toggle('worried', mood.worried);
+    element.classList.toggle('ow', mood.ow);
+  }
+
+  /** The face in the header: asleep offline, blinking when connected, wincing on an Ow, droopy on low battery, red armor with the KARATE chip. */
+  function renderBaymaxButton() {
+    var mood = baymaxMood();
+    applyMood($('baymaxButton'), mood);
+    applyMood($('bmBigFace'), mood);
+    var care = baymax.care;
+    var pain = $('baymaxPain');
+    var chip = $('baymaxChip');
+    if (care) {
+      pain.textContent = care.pain;
+      pain.className = 'baymax-pain ' + painClass(care.pain);
+      chip.className = 'baymax-chip' + (care.chip === 'KARATE' ? ' karate' : '');
+      chip.title = (care.chip === 'KARATE' ? 'KARATE chip: defense driving, the stance' : 'HEALTHCARE chip: normal driving')
+        + (care.stance ? ' (stance holding)' : '');
+      $('baymaxButton').title = 'BAYMAX: pain ' + care.pain + '/10, ' + care.label + (care.lowBattery ? ', low battery' : '');
+    } else {
+      pain.className = 'baymax-pain hidden';
+      chip.className = 'baymax-chip hidden';
+      $('baymaxButton').title = 'BAYMAX, your robot\'s healthcare companion (click, or type "ow")';
+    }
+  }
+
+  function updateBaymax(packet) {
+    var care = packet.care || null;
+    if (!care && baymax.care) {
+      baymax.lastOwId = 0;   // a new OpMode: every Ow from now on is news
+    }
+    baymax.care = care;
+    if (care && care.ows && care.ows.length) {
+      var newest = care.ows[care.ows.length - 1];
+      if (baymax.lastOwId === null || newest.id < baymax.lastOwId) {
+        baymax.lastOwId = newest.id;   // what happened before the page opened is no news
+      } else if (newest.id > baymax.lastOwId) {
+        baymax.lastOwId = newest.id;
+        baymax.owUntil = Date.now() + 650;
+        toast('Ow! ' + newest.part + ': ' + newest.what, true);
+        playSound('ow');
+        padRumble('ow');
+        setTimeout(renderBaymaxButton, 700);
+      }
+    }
+    var bumps = typeof packet.fistBumps === 'number' ? packet.fistBumps : 0;
+    if (baymax.fistBumps !== null && bumps > baymax.fistBumps) {
+      fistBump();
+    }
+    baymax.fistBumps = bumps;
+    var values = packet.values || {};
+    var chip = values['drive/chip'] || null;
+    if (chip && baymax.chip && chip !== baymax.chip) {
+      padRumble(chip === 'KARATE' ? 'karate' : 'healthcare');
+      playSound(chip === 'KARATE' ? 'karate' : 'hello');
+      toast(chip === 'KARATE' ? 'KARATE chip in: let go of the sticks and the robot plants itself' : 'HEALTHCARE chip in: normal driving');
+    }
+    baymax.chip = chip;
+    var lock = values['lock/state'] || null;
+    if (lock === 'LOCKED' && baymax.lockState && baymax.lockState !== 'LOCKED' && values['drive/stance'] !== true) {
+      padRumble('lock');
+    }
+    baymax.lockState = lock;
+    renderBaymaxButton();
+    if (baymax.open) {
+      renderBaymaxPanel();
+    }
+  }
+
+  function bmEmpty(container, text) {
+    var empty = document.createElement('div');
+    empty.className = 'bm-empty';
+    empty.textContent = text;
+    container.appendChild(empty);
+  }
+
+  function bmItem(container, part, pain, what, extra, cared, isTreatment) {
+    var box = document.createElement('div');
+    box.className = 'bm-item' + (cared ? ' cared' : '');
+    var row = document.createElement('div');
+    row.className = 'bm-row';
+    var name = document.createElement('b');
+    name.className = 'bm-part';
+    name.textContent = part;
+    row.appendChild(name);
+    var text = document.createElement('span');
+    text.className = 'bm-what';
+    text.textContent = what;
+    row.appendChild(text);
+    if (pain !== null) {
+      var number = document.createElement('span');
+      number.className = 'bm-painnum ' + painClass(pain);
+      number.textContent = pain + '/10';
+      row.appendChild(number);
+    }
+    box.appendChild(row);
+    if (extra) {
+      var line = document.createElement('div');
+      line.className = isTreatment ? 'bm-cure' : 'bm-when';
+      line.textContent = extra;
+      box.appendChild(line);
+    }
+    container.appendChild(box);
+  }
+
+  function renderBaymaxPanel() {
+    var care = baymax.care;
+    $('bmSays').textContent = baymax.says;
+    var pain = care ? care.pain : -1;
+    Array.prototype.forEach.call($('bmScale').children, function (cell, level) {
+      cell.classList.toggle('on', level === pain);
+    });
+    var status = $('bmStatus');
+    status.innerHTML = '';
+    function pill(text, kind) {
+      var span = document.createElement('span');
+      span.className = 'bm-pill ' + (kind || '');
+      span.textContent = text;
+      status.appendChild(span);
+    }
+    if (!care) {
+      pill(connection.state === 'live' ? 'no patient' : 'not connected', '');
+    } else {
+      pill('Pain ' + care.pain + '/10: ' + care.label, painClass(care.pain));
+      pill(care.chip === 'KARATE' ? 'KARATE chip' + (care.stance ? ', stance holding' : '') : 'HEALTHCARE chip',
+        care.chip === 'KARATE' ? 'karate' : 'healthcare');
+      if (typeof care.volts === 'number') {
+        pill('Battery ' + care.volts.toFixed(2) + ' V' + (care.lowBattery ? ': low battery, top power '
+          + Math.round(care.powerScale * 100) + '%' : ''), care.lowBattery ? 'bad' : 'ok');
+      }
+      pill(care.owCount + (care.owCount === 1 ? ' Ow' : ' Ows') + ', ' + care.scans + (care.scans === 1 ? ' scan' : ' scans'), '');
+    }
+    var findings = $('bmFindings');
+    findings.innerHTML = '';
+    if (!care) {
+      bmEmpty(findings, BAYMAX_SAYS.noPatient);
+    } else if (!care.findings.length) {
+      bmEmpty(findings, 'Nothing hurts. Your robot is healthy.');
+    } else {
+      care.findings.forEach(function (finding) {
+        bmItem(findings, finding.part, finding.pain, finding.diagnosis, finding.treatment, false, true);
+      });
+    }
+    var ows = $('bmOws');
+    ows.innerHTML = '';
+    if (!care || !care.ows.length) {
+      bmEmpty(ows, care ? 'No Ows yet.' : 'An Ow shows here the moment something hurts.');
+    } else {
+      care.ows.slice().reverse().forEach(function (ow) {
+        bmItem(ows, ow.part, null, ow.what, (ow.ago < 1 ? 'just now' : Math.round(ow.ago) + ' s ago')
+          + (ow.cared ? ', cared for' : ''), ow.cared, false);
+      });
+    }
+  }
+
+  function openBaymax(reason) {
+    baymax.open = true;
+    baymax.says = reason === 'ow' ? BAYMAX_SAYS.hello + ' ' + BAYMAX_SAYS.ow : BAYMAX_SAYS.hello;
+    var panel = $('baymaxPanel');
+    panel.querySelector('.bm-card').classList.remove('deflate');
+    panel.classList.remove('hidden');
+    renderBaymaxButton();
+    renderBaymaxPanel();
+    playSound('hello');
+    if (reason === 'ow') {
+      setTimeout(requestBaymaxScan, 1100);
+    }
+  }
+
+  /** Closes the panel; deflate = the way BAYMAX goes back into his box. */
+  function closeBaymax(deflate) {
+    var panel = $('baymaxPanel');
+    var card = panel.querySelector('.bm-card');
+    if (!deflate) {
+      panel.classList.add('hidden');
+      baymax.open = false;
+      return;
+    }
+    card.classList.add('deflate');
+    setTimeout(function () {
+      panel.classList.add('hidden');
+      card.classList.remove('deflate');
+      baymax.open = false;
+    }, 560);
+  }
+
+  function restartAnimation(element, name) {
+    element.classList.remove(name);
+    void element.offsetWidth;
+    element.classList.add(name);
+  }
+
+  function scanAnimation() {
+    var big = $('bmBigFace');
+    restartAnimation(big, 'scanning');
+    setTimeout(function () { big.classList.remove('scanning'); }, 2600);
+    var view = currentView();
+    if (view && view.wrap) {
+      restartAnimation(view.wrap, 'scanning');
+      setTimeout(function () { view.wrap.classList.remove('scanning'); }, 1500);
+    }
+  }
+
+  function requestBaymaxScan() {
+    baymax.says = BAYMAX_SAYS.scanning;
+    renderBaymaxPanel();
+    scanAnimation();
+    playSound('scan');
+    api('/api/baymax/scan', {}).then(function (reply) {
+      setTimeout(function () {
+        var care = baymax.care;
+        baymax.says = reply.patient && care
+          ? BAYMAX_SAYS.scanned + ' Pain ' + care.pain + '/10: ' + care.label + '.'
+          : BAYMAX_SAYS.noPatient;
+        renderBaymaxPanel();
+      }, 1300);
+    }).catch(function () {
+      baymax.says = BAYMAX_SAYS.unreachable;
+      renderBaymaxPanel();
+    });
+  }
+
+  function baymaxSatisfied() {
+    baymax.says = BAYMAX_SAYS.satisfied;
+    renderBaymaxPanel();
+    api('/api/baymax/satisfied', {}).then(function (reply) {
+      setTimeout(function () {
+        var care = baymax.care;
+        if (reply.patient && care && care.pain > 0 && care.findings.length) {
+          var worst = care.findings[0];
+          baymax.says = 'The Ows are cared for. Still hurting: ' + worst.part + ', ' + worst.diagnosis + '.';
+          renderBaymaxPanel();
+        } else {
+          closeBaymax(true);
+        }
+      }, 700);
+    }).catch(function () {
+      closeBaymax(true);
+    });
+  }
+
+  /** Fist bump. Ba-la-la-la-la. */
+  function fistBump() {
+    var old = $('fistBump');
+    var overlay = old.cloneNode(true);
+    old.parentNode.replaceChild(overlay, old);
+    overlay.classList.remove('hidden', 'leaving');
+    playSound('fist');
+    padRumble('fist');
+    clearTimeout(baymax.fistTimer);
+    baymax.fistTimer = setTimeout(function () {
+      overlay.classList.add('leaving');
+      setTimeout(function () { overlay.classList.add('hidden'); }, 420);
+    }, 2200);
+  }
+
+  function mochiWalk() {
+    var old = $('mochi');
+    var cat = old.cloneNode(true);
+    old.parentNode.replaceChild(cat, old);
+    cat.classList.remove('hidden');
+    setTimeout(function () { cat.classList.add('hidden'); }, 7200);
+  }
+
+  /** Tadashi: "Look for a new angle." */
+  function newAngle() {
+    var view = currentView();
+    if (view && view.wrap) {
+      restartAnimation(view.wrap, 'new-angle');
+      setTimeout(function () { view.wrap.classList.remove('new-angle'); }, 1300);
+    }
+    toast(BAYMAX_SAYS.newAngle + ' (Tadashi)');
+  }
+
+  /** Words typed anywhere (not in a text box, not while practising): "ow", "mochi", "tadashi", "bala". */
+  function listenForWords(key) {
+    baymax.typed = (baymax.typed + key.toLowerCase()).slice(-12);
+    var typed = baymax.typed;
+    if (/ow$/.test(typed)) {
+      baymax.typed = '';
+      openBaymax('ow');
+    } else if (/(mochi|hairybaby)$/.test(typed)) {
+      baymax.typed = '';
+      mochiWalk();
+    } else if (/tadashi$/.test(typed)) {
+      baymax.typed = '';
+      newAngle();
+    } else if (/bala$/.test(typed)) {
+      baymax.typed = '';
+      fistBump();
+    }
+  }
+
+  function audioContext() {
+    var Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) {
+      return null;
+    }
+    if (!baymax.audio) {
+      baymax.audio = new Context();
+    }
+    if (baymax.audio.state === 'suspended') {
+      baymax.audio.resume().catch(function () {});
+    }
+    return baymax.audio;
+  }
+
+  function tone(context, start, frequency, duration, type, volume, slideTo) {
+    var oscillator = context.createOscillator();
+    var gain = context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    if (slideTo) {
+      oscillator.frequency.exponentialRampToValueAtTime(slideTo, start + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(start);
+    oscillator.stop(start + duration + 0.03);
+  }
+
+  /** Small made-up sounds (no film audio): a thump and five falling notes for the fist bump. */
+  function playSound(kind, retried) {
+    if (!baymax.sound) {
+      return;
+    }
+    var context = audioContext();
+    if (!context) {
+      return;
+    }
+    if (context.state !== 'running') {
+      // Browsers start sound only after a click; try once more when it has started.
+      if (!retried) {
+        context.resume().then(function () {
+          if (context.state === 'running') {
+            playSound(kind, true);
+          }
+        }).catch(function () {});
+      }
+      return;
+    }
+    var now = context.currentTime + 0.02;
+    if (kind === 'fist') {
+      tone(context, now, 150, 0.14, 'sine', 0.22, 70);
+      [740, 660, 590, 520, 470].forEach(function (frequency, i) {
+        tone(context, now + 0.62 + i * 0.15, frequency, 0.1, 'triangle', 0.07);
+      });
+    } else if (kind === 'ow') {
+      tone(context, now, 560, 0.2, 'sine', 0.06, 300);
+    } else if (kind === 'scan') {
+      tone(context, now, 280, 1.2, 'sine', 0.03, 900);
+    } else if (kind === 'hello') {
+      tone(context, now, 523, 0.16, 'sine', 0.06);
+      tone(context, now + 0.18, 784, 0.24, 'sine', 0.06);
+    } else if (kind === 'karate') {
+      tone(context, now, 196, 0.08, 'square', 0.035);
+      tone(context, now + 0.14, 262, 0.08, 'square', 0.035);
+    }
+  }
+
+  /** Practice: the laptop gamepad feels what the robot's gamepads would (where the browser supports it). */
+  function padRumble(kind) {
+    if (currentTab !== 'practice' || !practice.running) {
+      return;
+    }
+    var pad = connectedPad();
+    var actuator = pad && pad.vibrationActuator;
+    if (!actuator || typeof actuator.playEffect !== 'function') {
+      return;
+    }
+    function pulse(delay, duration, strong, weak) {
+      setTimeout(function () {
+        var played = actuator.playEffect('dual-rumble', {duration: duration, strongMagnitude: strong, weakMagnitude: weak});
+        if (played && played.catch) {
+          played.catch(function () {});
+        }
+      }, delay);
+    }
+    if (kind === 'fist') {
+      pulse(0, 140, 1, 1);
+      [0.9, 0.75, 0.6, 0.45, 0.3].forEach(function (strength, i) {
+        pulse(230 + i * 105, 70, i % 2 ? 0 : strength, i % 2 ? strength : 0);
+      });
+    } else if (kind === 'karate') {
+      pulse(0, 90, 1, 1);
+      pulse(160, 90, 1, 1);
+    } else if (kind === 'healthcare') {
+      pulse(0, 450, 0.35, 0.35);
+    } else if (kind === 'lock') {
+      pulse(0, 250, 0.8, 0.8);
+    } else if (kind === 'ow') {
+      pulse(0, 120, 0.6, 0.6);
+    }
+  }
+
+  /** "Hello." BAYMAX inflates once per visit (skipped for reduced motion). */
+  function helloSplash() {
+    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || sessionStorage.getItem('baygo.hello') || query.get('splash') === '0') {
+      return;
+    }
+    sessionStorage.setItem('baygo.hello', '1');
+    var splash = $('helloSplash');
+    splash.classList.remove('hidden');
+    function done() {
+      splash.classList.add('leaving');
+      setTimeout(function () { splash.classList.add('hidden'); }, 460);
+    }
+    splash.addEventListener('click', done);
+    setTimeout(done, 1500);
+  }
+
+  function wireBaymax() {
+    buildPainScale();
+    $('bmSound').checked = baymax.sound;
+    $('bmFaceOption').checked = baymax.face;
+    $('baymaxButton').addEventListener('click', function () {
+      var now = Date.now();
+      baymax.clicks = baymax.clicks.filter(function (time) { return now - time < 1600; });
+      baymax.clicks.push(now);
+      audioContext();
+      if (baymax.clicks.length >= 5) {
+        baymax.clicks = [];
+        fistBump();
+        return;
+      }
+      if (baymax.open) {
+        closeBaymax(false);
+      } else {
+        openBaymax('click');
+      }
+    });
+    $('bmClose').addEventListener('click', function () { closeBaymax(false); });
+    $('baymaxPanel').addEventListener('click', function (event) {
+      if (event.target === $('baymaxPanel')) {
+        closeBaymax(false);
+      }
+    });
+    $('bmScan').addEventListener('click', requestBaymaxScan);
+    $('bmSatisfied').addEventListener('click', baymaxSatisfied);
+    $('bmFist').addEventListener('click', function () {
+      baymax.says = BAYMAX_SAYS.fist;
+      renderBaymaxPanel();
+      fistBump();
+    });
+    $('bmSound').addEventListener('change', function () {
+      baymax.sound = $('bmSound').checked;
+      localStorage.setItem('baygo.sound', baymax.sound ? 'on' : 'off');
+      if (baymax.sound) {
+        audioContext();
+        playSound('hello');
+      }
+    });
+    $('bmFaceOption').addEventListener('change', function () {
+      baymax.face = $('bmFaceOption').checked;
+      localStorage.setItem('baygo.robotFace', baymax.face ? 'on' : 'off');
+      scheduleDraw();
+    });
+    document.addEventListener('pointerdown', function () { audioContext(); }, {once: true});
+    renderBaymaxButton();
+  }
+
   // ------------------------------------------------------------------ drawing loop
 
   var drawQueued = false;
@@ -4440,11 +5025,17 @@
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') {
         $('modal').classList.add('hidden');
+        if (baymax.open) {
+          closeBaymax(false);
+        }
       }
       if (currentTab === 'practice') {
         return;
       }
       var typing = ['INPUT', 'SELECT', 'TEXTAREA'].indexOf(document.activeElement.tagName) >= 0;
+      if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey && event.key && event.key.length === 1) {
+        listenForWords(event.key);
+      }
       if (event.key === ' ' && !typing && currentTab === 'planner') {
         event.preventDefault();
         setPlaying(!planner.playing);
@@ -4475,6 +5066,8 @@
   wireSync();
   wireLogs();
   wirePractice();
+  wireBaymax();
+  helloSplash();
   setConnection('connecting');
   setOpMode('', 'IDLE');
   updateValues({});

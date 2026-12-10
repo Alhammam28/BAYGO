@@ -25,9 +25,17 @@ public final class DriverCommand {
     public boolean snapRight;
     /** Held, not pressed. */
     public boolean slow;
+    /** Swap the chip: HEALTHCARE / KARATE. */
+    public boolean toggleChip;
 
     /** Out: rumble blips the robot asks for this loop (time warnings). */
     public int rumbleBlips;
     /** Out: gamepad (1 or 2) to rumble because the robot just locked on a spot, 0 for none. */
     public int lockRumble;
+    /** Out: the chip just changed: 1 = HEALTHCARE (one soft hum), 2 = KARATE (two sharp hits), 0 = no change. */
+    public int chipRumble;
+    /** Out: fist bump both drivers (for example parked and locked). */
+    public boolean fistBump;
+    /** Out: BAYMAX just said Ow and Controls/baymax/owRumble is on. */
+    public boolean owRumble;
 }

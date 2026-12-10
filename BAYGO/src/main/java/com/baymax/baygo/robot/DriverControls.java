@@ -1,5 +1,7 @@
 package com.baymax.baygo.robot;
 
+import com.baymax.baygo.baymax.Baymax;
+import com.baymax.baygo.baymax.KarateChip;
 import com.baymax.baygo.dashboard.Tune;
 import com.baymax.baygo.season.biobuzz.TargetSelector;
 import com.baymax.baygo.teleop.GamepadButton;
@@ -11,6 +13,12 @@ public class DriverControls {
      * Buttons, spots, top speed, speed-up and slow-down. Dashboard: "Controls/lock".
      */
     public final SpotLock.Settings lock = new SpotLock.Settings();
+
+    /** The KARATE chip (defense driving and the stance). Dashboard: "Controls/karate". */
+    public final KarateChip karate = new KarateChip();
+
+    /** BAYMAX, the robot's healthcare companion: Ows, pain scale, low battery care. Dashboard: "Controls/baymax". */
+    public final Baymax.Settings baymax = new Baymax.Settings();
 
     /** Driver (gamepad1) buttons. A spot button on the same button wins over these. */
     @Tune(help = "gamepad1: the HIVE tipped (aim at the other CELL)")
@@ -25,6 +33,8 @@ public class DriverControls {
     public GamepadButton resetHeadingButton = GamepadButton.START;
     @Tune(help = "gamepad1 D-pad snaps the heading (up = away from your drivers)")
     public boolean dpadSnaps = true;
+    @Tune(help = "gamepad1: swap the chip: HEALTHCARE (green, normal driving) / KARATE (red: defense, stance)")
+    public GamepadButton chipButton = GamepadButton.LEFT_STICK_BUTTON;
 
     /** Stick shaping: ignore small movements, then square the input for fine control. */
     public double deadband = 0.05;

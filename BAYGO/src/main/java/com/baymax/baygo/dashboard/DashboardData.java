@@ -51,6 +51,10 @@ final class DashboardData {
     /** A checklist (self-test), name -> {name, status, detail}. */
     private final Map<String, Map<String, Object>> checklist = new LinkedHashMap<>();
     private String checklistTitle = "";
+    /** BAYMAX's latest report for the healthcare panel (null until an OpMode with BAYMAX runs). */
+    private Map<String, Object> care;
+    /** Fist bumps so far: the page plays "Ba-la-la-la-la" each time this goes up. */
+    private int fistBumps;
     private String opMode = "";
     private String opModeState = "IDLE";
     private int version;
@@ -147,6 +151,22 @@ final class DashboardData {
         values.clear();
         layers.clear();
         history.clear();
+        care = null;
+        version++;
+    }
+
+    /** BAYMAX's report (a fresh map each time; it is never changed after this). */
+    synchronized void care(Map<String, Object> report) {
+        care = report;
+        version++;
+    }
+
+    synchronized boolean hasCare() {
+        return care != null;
+    }
+
+    synchronized void fistBump() {
+        fistBumps++;
         version++;
     }
 
@@ -202,6 +222,10 @@ final class DashboardData {
         checks.put("title", checklistTitle);
         checks.put("items", new ArrayList<>(checklist.values()));
         packet.put("checklist", checks);
+        if (care != null) {
+            packet.put("care", care);
+        }
+        packet.put("fistBumps", fistBumps);
         if (includeLog) {
             packet.put("log", new ArrayList<>(log));
         }

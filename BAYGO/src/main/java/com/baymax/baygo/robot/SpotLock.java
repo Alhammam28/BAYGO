@@ -5,11 +5,14 @@ import com.baymax.baygo.follower.Follower;
 import com.baymax.baygo.follower.FollowerConstants;
 import com.baymax.baygo.geometry.MathUtil;
 import com.baymax.baygo.geometry.Pose;
+import com.baymax.baygo.geometry.Vector2d;
+import com.baymax.baygo.paths.ObstacleRouter;
 import com.baymax.baygo.paths.Path;
 import com.baymax.baygo.paths.PathBuilder;
 import com.baymax.baygo.paths.PathChain;
 import com.baymax.baygo.teleop.GamepadButton;
 
+import java.util.Arrays;
 import java.util.Locale;
 
 /**
@@ -18,6 +21,12 @@ import java.util.Locale;
  * it runs the sticks do nothing (unless {@link Settings#sticksCancel}); every other button keeps
  * working, so the drivers can shoot, intake and so on. Press the same button again to get the
  * robot back; another spot button goes straight to its own spot.
+ *
+ * <p>Blocked on the way (another robot in front)? It holds where it is and tries again after
+ * {@link Settings#retryAfter}. With {@link Settings#newAngle} the next try does what Tadashi told
+ * Hiro: "Look for a new angle." It steps aside and goes around the robot in the way (the side with
+ * more room first, the other side if it is blocked again), keeping clear of the walls and of the
+ * field obstacles from {@link #setObstacles}.
  *
  * <p>Buttons, spots, speed and acceleration: {@link Settings} (DriverControls.lock, dashboard group
  * "Controls/lock"). How hard the lock holds: FollowerConstants.lockTranslational, lockHeading and
@@ -150,6 +159,10 @@ public class SpotLock {
         @Tune(help = "Blocked on the way: try again after this long (s). 0 = lock where it stopped",
                 min = 0, max = 10, step = 0.25)
         public double retryAfter = 1.0;
+        @Tune(help = "Blocked on the way? The next try steps aside and goes around the robot in the way (Tadashi: look for a new angle)")
+        public boolean newAngle = true;
+        @Tune(help = "Size of a robot in the way, inches (how far to step aside)", min = 12, max = 30, step = 1)
+        public double blockerSize = 18;
         @Tune(help = "Rumble the gamepad when the robot locks")
         public boolean rumble = true;
         @Tune(help = "Hold this and press a spot button: that spot becomes FIXED right where the robot is (saved on the robot)")
@@ -205,6 +218,19 @@ public class SpotLock {
         PathChain route(Pose from, Pose to);
     }
 
+    /** The field's fixed obstacles (BaygoRobot: the HIVE frame), so a new angle never drives into them. */
+    public interface Obstacles {
+        /** A fresh router with the field's obstacles in it. */
+        ObstacleRouter router();
+    }
+
+    /** FTC fields are 12 ft square. */
+    private static final double FIELD_SIZE = 144;
+    /** Closest a new-angle waypoint gets to a wall: half a robot and an inch. */
+    private static final double WALL_MARGIN = 10;
+    /** Faster than this (in/s) the robot's way of travel is remembered (where a blocker would be). */
+    private static final double DIRECTION_SPEED = 4;
+
     /** Closer than this (inches) and nearly facing the right way: lock straight away, no path. */
     private static final double LOCK_DIRECTLY_DISTANCE = 2.0;
     private static final double LOCK_DIRECTLY_TURN = Math.toRadians(20);
@@ -223,6 +249,15 @@ public class SpotLock {
     private double blockedSince;
     private boolean justLocked;
     private int attempts;
+    private Obstacles obstacles;
+    /** Which way the robot was going (unit vector), while it moved. */
+    private Vector2d moveDirection;
+    /** Where it was blocked last (null: not blocked on this spot yet). */
+    private Pose blockedAt;
+    /** +1 = went around on the left, -1 = on the right, 0 = not yet. */
+    private int newAngleSide;
+    private boolean goingAround;
+    private int newAngles;
 
     public SpotLock(Follower follower, Settings settings) {
         this.follower = follower;
@@ -232,6 +267,12 @@ public class SpotLock {
     /** How to get to a spot when {@link Settings#avoidHive} is on (BaygoRobot: around the HIVE frame). */
     public SpotLock setRouter(Router spotRouter) {
         router = spotRouter;
+        return this;
+    }
+
+    /** The field's obstacles for going around a robot in the way (BaygoRobot: the HIVE frame). */
+    public SpotLock setObstacles(Obstacles fieldObstacles) {
+        obstacles = fieldObstacles;
         return this;
     }
 
@@ -254,6 +295,9 @@ public class SpotLock {
         activeSlot = slot;
         target = spot;
         attempts = 0;
+        moveDirection = null;
+        blockedAt = null;
+        newAngleSide = 0;
         startDriving();
     }
 
@@ -272,6 +316,7 @@ public class SpotLock {
         activeSlot = -1;
         target = null;
         holding = null;
+        goingAround = false;
     }
 
     /** Call every loop, right after follower.update(). */
@@ -284,6 +329,13 @@ public class SpotLock {
             // Something else drives the robot now (a TeleOp drive call, another path...).
             clear();
             return;
+        }
+        if (state == State.GOING) {
+            Pose velocity = follower.getVelocity();
+            double speed = Math.hypot(velocity.x, velocity.y);
+            if (speed > DIRECTION_SPEED) {
+                moveDirection = new Vector2d(velocity.x / speed, velocity.y / speed);
+            }
         }
         if (state == State.GOING && !follower.isBusy()) {
             if (follower.wasStuck()) {
@@ -310,10 +362,19 @@ public class SpotLock {
             lock(target);
             return;
         }
+        goingAround = false;
         if (distance < LOCK_DIRECTLY_DISTANCE) {
             follower.turnTo(target.heading);
         } else {
-            follower.followPath(pathTo(pose, target), powerLimit(), true);
+            PathChain path = null;
+            if (settings.newAngle && blockedAt != null && pose.distanceTo(blockedAt) < settings.blockerSize) {
+                path = newAnglePath(pose, target);
+                goingAround = path != null;
+                if (goingAround) {
+                    newAngles++;
+                }
+            }
+            follower.followPath(path != null ? path : pathTo(pose, target), powerLimit(), true);
         }
         commandId = follower.getCommandId();
         holding = null;
@@ -330,6 +391,7 @@ public class SpotLock {
 
     private void blocked() {
         Pose here = follower.getPose();
+        blockedAt = here;
         if (settings.retryAfter > 0) {
             follower.lock(here);
             commandId = follower.getCommandId();
@@ -351,9 +413,66 @@ public class SpotLock {
 
     /** The way to a spot, with this button's top speed, speed-up and slow-down applied. */
     public PathChain pathTo(Pose from, Pose to) {
-        PathChain chain = settings.avoidHive && router != null
+        return withLimits(settings.avoidHive && router != null
                 ? router.route(from, to)
-                : new PathBuilder(from).lineTo(to).build();
+                : new PathBuilder(from).lineTo(to).build());
+    }
+
+    /**
+     * "Look for a new angle": step aside, pass the robot that blocked the way, then on to the spot.
+     * The side with more room first, the other side when the last new angle was blocked too. Null
+     * when neither side fits (walls, field obstacles) or the spot is right behind the blocker.
+     */
+    PathChain newAnglePath(Pose from, Pose to) {
+        Vector2d toSpot = to.position().minus(from.position());
+        double distance = toSpot.norm();
+        if (distance < settings.blockerSize) {
+            return null;
+        }
+        Vector2d along = moveDirection != null ? moveDirection : toSpot.times(1 / distance);
+        Vector2d left = new Vector2d(-along.y, along.x);
+        double step = settings.blockerSize + 8;
+        double pass = Math.max(settings.blockerSize, Math.min(2 * settings.blockerSize, 0.6 * distance));
+        int first = newAngleSide != 0 ? -newAngleSide : roomierSide(from.position(), along, left, step, pass);
+        for (int k = 0; k < 2; k++) {
+            int side = k == 0 ? first : -first;
+            Vector2d aside = from.position().plus(left.times(side * step));
+            Vector2d past = aside.plus(along.times(pass));
+            if (!insideField(aside) || !insideField(past)) {
+                continue;
+            }
+            ObstacleRouter field = obstacles != null ? obstacles.router() : new ObstacleRouter(FIELD_SIZE, 0);
+            field.cornerRadius = 6;
+            PathChain chain = field.chain(from, to, Arrays.asList(from.position(), aside, past, to.position()));
+            if (obstacles != null && !field.isClear(chain, 1.0)) {
+                continue;
+            }
+            newAngleSide = side;
+            return withLimits(chain);
+        }
+        return null;
+    }
+
+    private static int roomierSide(Vector2d from, Vector2d along, Vector2d left, double step, double pass) {
+        double leftRoom = room(from.plus(left.times(step)), along, pass);
+        double rightRoom = room(from.plus(left.times(-step)), along, pass);
+        return rightRoom > leftRoom + 1e-9 ? -1 : 1;
+    }
+
+    private static double room(Vector2d aside, Vector2d along, double pass) {
+        Vector2d past = aside.plus(along.times(pass));
+        return Math.min(wallDistance(aside), wallDistance(past));
+    }
+
+    private static double wallDistance(Vector2d point) {
+        return Math.min(Math.min(point.x, FIELD_SIZE - point.x), Math.min(point.y, FIELD_SIZE - point.y));
+    }
+
+    private static boolean insideField(Vector2d point) {
+        return wallDistance(point) >= WALL_MARGIN;
+    }
+
+    private PathChain withLimits(PathChain chain) {
         FollowerConstants constants = follower.getConstants();
         double acceleration = settings.acceleration > 0 ? settings.acceleration : Double.POSITIVE_INFINITY;
         double brakingStrength = settings.deceleration > 0
@@ -428,6 +547,16 @@ public class SpotLock {
         return attempts;
     }
 
+    /** True while it goes around a robot that blocked the way (a new angle). */
+    public boolean isGoingAround() {
+        return state == State.GOING && goingAround;
+    }
+
+    /** New angles tried since the OpMode started. */
+    public int getNewAngles() {
+        return newAngles;
+    }
+
     public Settings getSettings() {
         return settings;
     }
@@ -442,9 +571,11 @@ public class SpotLock {
         String release = slot == null ? "" : " (" + slot.buttonName() + " again = release)";
         switch (state) {
             case GOING:
-                return String.format(Locale.US, "GOING to %s, %.0f in%s", name, distanceToSpot(), release);
+                return String.format(Locale.US, "GOING to %s%s, %.0f in%s", name,
+                        goingAround ? " from a new angle" : "", distanceToSpot(), release);
             case BLOCKED:
-                return String.format(Locale.US, "BLOCKED on the way to %s, retrying%s", name, release);
+                return String.format(Locale.US, "BLOCKED on the way to %s, %s%s", name,
+                        settings.newAngle ? "next: a new angle" : "retrying", release);
             default:
                 Pose held = holding == null ? target : holding;
                 Pose pose = follower.getPose();

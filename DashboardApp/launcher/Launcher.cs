@@ -11,8 +11,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("BAYGO Dashboard and Auto Planner for FTC")]
 [assembly: AssemblyCompany("BAYMAX Robotics")]
 [assembly: AssemblyProduct("BAYGO")]
-[assembly: AssemblyVersion("2.5.0.0")]
-[assembly: AssemblyFileVersion("2.5.0.0")]
+[assembly: AssemblyVersion("2.6.0.0")]
+[assembly: AssemblyFileVersion("2.6.0.0")]
 
 static class Launcher
 {

@@ -25,8 +25,9 @@ import java.util.Map;
  * auto-drive to the shooting spot and PARK) on a simulated robot, with a simple shooter, the
  * HIVE and a 2:00 TeleOp clock. One gamepad (standard browser layout) plays both drivers: the
  * driving and spot buttons follow DriverControls exactly like on the robot (by default A shooting
- * spot + lock, B PARK + lock, R3 lock here, X HIVE tipped, Y aim chassis, d-pad snaps, back
- * field-centric, start resets heading, RB slow), plus the shooter: LB flywheel on/off (tap), RT
+ * spot + lock, B PARK + lock, R3 lock here, L3 chip HEALTHCARE / KARATE, X HIVE tipped, Y aim
+ * chassis, d-pad snaps, back field-centric, start resets heading, RB slow), plus the shooter: LB
+ * flywheel on/off (tap), RT
  * shoot (when ready), LT intake (at a FLOWER or in your LOADING ZONE). Holding LB and pressing a
  * spot button teaches that spot right where the robot is. {@link #setDefense} adds a defense
  * robot that comes and pushes.

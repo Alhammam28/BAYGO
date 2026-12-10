@@ -25,6 +25,11 @@
     <button id="tabLogs" class="tab">Logs</button>
     <button id="tabPractice" class="tab hidden">Practice</button>
   </nav>
+  <button id="baymaxButton" class="baymax-button sleeping" type="button" title="BAYMAX, your robot's healthcare companion (click, or type &quot;ow&quot;)">
+    <svg class="bm-face" viewBox="0 0 64 44" aria-hidden="true"><ellipse class="bm-armor" cx="32" cy="22" rx="30" ry="20"/><ellipse class="bm-skin" cx="32" cy="22" rx="27" ry="17.5"/><g class="bm-eyes"><line class="bm-line" x1="19" y1="21" x2="45" y2="21"/><ellipse class="bm-eye" cx="19" cy="21" rx="4.6" ry="4.6"/><ellipse class="bm-eye" cx="45" cy="21" rx="4.6" ry="4.6"/></g></svg>
+    <span id="baymaxPain" class="baymax-pain hidden">0</span>
+    <span id="baymaxChip" class="baymax-chip hidden" title="Chip in BAYMAX's slot"></span>
+  </button>
   <div class="status"><span id="connDot" class="dot"></span><span id="connText">connecting</span></div>
   <div class="opmode"><span id="opName" class="op-name"></span><span id="opState" class="badge idle">IDLE</span></div>
   <div class="metric"><span id="loopHz">-</span><span class="unit">Hz</span></div>
@@ -298,6 +303,7 @@
       <div><b>LT</b> intake (at a FLOWER)</div><div><b>RB</b> slow</div>
       <div><b>A</b> shooting spot + lock</div><div><b>B</b> PARK + lock</div>
       <div><b>R3</b> lock right here</div><div><b>Same button</b> release</div>
+      <div class="keys-wide"><b>L3</b> chip: HEALTHCARE / KARATE (let go of the sticks and the robot plants itself)</div>
       <div><b>X</b> HIVE tipped</div><div><b>Y</b> aim the chassis</div>
       <div><b>D-pad</b> snap heading</div><div><b>Back</b> field-centric</div>
       <div class="keys-wide"><b>Hold LB + a spot button</b>: that spot becomes right here (Save on the Tuning tab keeps it)</div>
@@ -307,7 +313,7 @@
       <div><b>R</b> flywheel</div><div><b>Space</b> shoot</div>
       <div><b>F</b> intake</div><div><b>Shift</b> slow</div>
       <div><b>1</b> A (shooting spot)</div><div><b>2</b> B (PARK)</div>
-      <div><b>6</b> R3 (lock here)</div><div><b>5</b> L3</div>
+      <div><b>6</b> R3 (lock here)</div><div><b>K</b> or <b>5</b> L3 (chip)</div>
       <div><b>3</b> HIVE tipped</div><div><b>4</b> aim chassis</div>
       <div><b>Arrows</b> snap heading</div><div><b>G</b> field-centric</div>
       <div class="keys-wide"><b>Hold T + 1 / 2 / 5 / 6</b>: teach that spot right here</div>
@@ -335,6 +341,61 @@
     <textarea id="modalText" class="mono" readonly></textarea>
     <div class="modal-actions"><button id="modalCopy" class="primary">Copy</button></div>
   </div>
+</div>
+<div id="baymaxPanel" class="baymax-panel hidden" role="dialog" aria-labelledby="bmTitle">
+  <div class="bm-card">
+    <div class="bm-top">
+      <div id="bmBigFace" class="bm-big sleeping"><svg class="bm-face" viewBox="0 0 64 44" aria-hidden="true"><ellipse class="bm-armor" cx="32" cy="22" rx="30" ry="20"/><ellipse class="bm-skin" cx="32" cy="22" rx="27" ry="17.5"/><g class="bm-eyes"><line class="bm-line" x1="19" y1="21" x2="45" y2="21"/><ellipse class="bm-eye" cx="19" cy="21" rx="4.6" ry="4.6"/><ellipse class="bm-eye" cx="45" cy="21" rx="4.6" ry="4.6"/></g></svg><span class="bm-scanline"></span></div>
+      <div class="bm-intro">
+        <h3 id="bmTitle">BAYMAX <span class="bm-sub">robot healthcare companion</span></h3>
+        <div id="bmSays" class="bm-says">Hello. I am BAYMAX, your personal robot healthcare companion.</div>
+      </div>
+      <button id="bmClose" class="ghost small" type="button">Close</button>
+    </div>
+    <div class="bm-question">On a scale of 1 to 10, how would you rate your pain?</div>
+    <div id="bmScale" class="bm-scale"></div>
+    <div id="bmStatus" class="bm-status"></div>
+    <div class="bm-columns">
+      <div>
+        <div class="bm-title">Diagnosis &amp; treatment</div>
+        <div id="bmFindings" class="bm-list"></div>
+      </div>
+      <div>
+        <div class="bm-title">Ow!</div>
+        <div id="bmOws" class="bm-list"></div>
+      </div>
+    </div>
+    <div class="bm-actions">
+      <button id="bmScan" class="primary" type="button">Scan</button>
+      <button id="bmSatisfied" type="button">I am satisfied with my care</button>
+      <button id="bmFist" class="ghost" type="button" title="Ba-la-la-la-la">Fist bump</button>
+      <span class="push-right bm-options">
+        <label class="check"><input id="bmSound" type="checkbox"> sounds</label>
+        <label class="check"><input id="bmFaceOption" type="checkbox"> face on the robot</label>
+      </span>
+    </div>
+    <div class="hint bm-hint">BAYMAX watches the running OpMode: an <b>Ow</b> for every jam, stall, block or shove, the pain scale,
+      and low battery care. On the robot, gamepad1 <b>L3</b> swaps the chip: <b class="ok-text">HEALTHCARE</b> (normal driving) or
+      <b class="bad-text">KARATE</b> (defense: let go of the sticks and the robot plants itself).</div>
+  </div>
+</div>
+
+<div id="fistBump" class="fist-bump hidden" aria-hidden="true">
+  <div class="fist-stage">
+    <div class="fist"><i></i><i></i><i></i><i></i></div>
+    <div class="fingers"><b></b><b></b><b></b><b></b><b></b></div>
+  </div>
+  <div class="bala"><span>Ba</span><span>-la</span><span>-la</span><span>-la</span><span>-la</span></div>
+</div>
+
+<div id="helloSplash" class="hello-splash hidden" aria-hidden="true">
+  <div class="hello-face"><svg class="bm-face" viewBox="0 0 64 44" aria-hidden="true"><ellipse class="bm-armor" cx="32" cy="22" rx="30" ry="20"/><ellipse class="bm-skin" cx="32" cy="22" rx="27" ry="17.5"/><g class="bm-eyes"><line class="bm-line" x1="19" y1="21" x2="45" y2="21"/><ellipse class="bm-eye" cx="19" cy="21" rx="4.6" ry="4.6"/><ellipse class="bm-eye" cx="45" cy="21" rx="4.6" ry="4.6"/></g></svg></div>
+  <div class="hello-text">Hello.</div>
+</div>
+
+<div id="mochi" class="mochi hidden" aria-hidden="true">
+  <div class="mochi-bubble">Hairy baby.</div>
+  <svg class="mochi-cat" viewBox="0 0 120 70"><path class="mochi-tail" d="M14 40 C2 30 4 14 14 10"/><ellipse class="mochi-body" cx="48" cy="44" rx="34" ry="17"/><ellipse class="mochi-patch" cx="40" cy="38" rx="12" ry="8"/><circle class="mochi-head" cx="86" cy="32" r="15"/><path class="mochi-ear" d="M75 22 L78 8 L87 18 Z"/><path class="mochi-ear" d="M88 18 L97 8 L99 23 Z"/><ellipse class="mochi-patch" cx="92" cy="26" rx="6" ry="5"/><circle class="mochi-eye" cx="81" cy="31" r="1.8"/><circle class="mochi-eye" cx="92" cy="31" r="1.8"/><path class="mochi-mouth" d="M84 37 Q86.5 39.5 89 37"/><g class="mochi-legs"><rect x="24" y="54" width="7" height="14" rx="3"/><rect x="38" y="54" width="7" height="14" rx="3"/><rect x="58" y="54" width="7" height="14" rx="3"/><rect x="70" y="54" width="7" height="14" rx="3"/></g></svg>
 </div>
 <div id="toast" class="toast"></div>
 <script>

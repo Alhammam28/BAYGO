@@ -1,5 +1,9 @@
 package com.baymax.baygo.robot;
 
+import com.baymax.baygo.baymax.Baymax;
+import com.baymax.baygo.baymax.CareChip;
+import com.baymax.baygo.baymax.CareReport;
+import com.baymax.baygo.baymax.FistBump;
 import com.baymax.baygo.dashboard.BaygoDashboard;
 import com.baymax.baygo.dashboard.FieldShape;
 import com.baymax.baygo.drive.Drivetrain;
@@ -8,6 +12,7 @@ import com.baymax.baygo.follower.Follower;
 import com.baymax.baygo.geometry.MathUtil;
 import com.baymax.baygo.geometry.Pose;
 import com.baymax.baygo.geometry.Vector2d;
+import com.baymax.baygo.paths.ObstacleRouter;
 import com.baymax.baygo.paths.PathChain;
 import com.baymax.baygo.season.biobuzz.BioBuzz;
 import com.baymax.baygo.season.biobuzz.Hive;
@@ -29,6 +34,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -48,6 +54,10 @@ import java.util.Map;
  * Spot buttons ({@link SpotLock}): A = drive to the shooting spot and lock there, B = PARK and lock,
  * R3 (press the right stick) = lock right here. Press the same button again to drive normally;
  * while the robot goes or holds a spot the sticks do nothing, every other button still works.
+ * L3 (press the left stick) swaps the chip ({@link CareChip}): HEALTHCARE (green, normal driving)
+ * or KARATE (red: a straight stick, full-speed turning and the stance, where letting go of the
+ * sticks plants the robot like a rock until a stick moves it again).
+ * BAYMAX ({@link #baymax()}) watches it all: Ows, the pain scale, low battery care.
  */
 public class BaygoRobot {
     private static final String HIVE_MEMORY = "biobuzz.hive.upCell";
@@ -75,6 +85,21 @@ public class BaygoRobot {
     private boolean autoDriving;
     private boolean slow;
     private TargetSelector.Mode appliedTargetMode;
+    private final Baymax baymax;
+    private CareChip chip = CareChip.HEALTHCARE;
+    /** KARATE stance: the spot lock holds the robot where the driver let go of the sticks. */
+    private boolean stance;
+    private double sticksStillSince = Double.NaN;
+    private boolean fistBumpPending;
+    private SpotLock.State lastLockState = SpotLock.State.OFF;
+    private boolean shoveNoted;
+    /** The stance starts only when turning slower than this (rad/s) and this close to the heading wanted (rad). */
+    private static final double STANCE_TURN_RATE = 0.6;
+    private static final double STANCE_HEADING = Math.toRadians(4);
+    /** Still moving this long after the sticks were let go (being pushed?): plant it anyway (s). */
+    private static final double STANCE_MAX_WAIT = 0.6;
+    /** Shoved this far off a locked spot is an Ow (inches). */
+    private static final double SHOVE_OW = 4;
 
     public BaygoRobot(Follower follower, Alliance alliance, ShotSolver shotSolver, DriverControls controls) {
         this.follower = follower;
@@ -89,10 +114,102 @@ public class BaygoRobot {
             public PathChain route(Pose from, Pose to) {
                 return BioBuzz.routedPath(from, to);
             }
+        }).setObstacles(new SpotLock.Obstacles() {
+            @Override
+            public ObstacleRouter router() {
+                return BioBuzz.router();
+            }
         });
         appliedTargetMode = controls.targetMode;
         applyControls();
         aiming.update(follower.getPose(), Pose.ZERO);
+        baymax = new Baymax(follower.getClock(), controls.baymax);
+        setUpBaymax();
+    }
+
+    /** BAYMAX watches the battery, odometry, loop, buttons and spot lock; OpModes add their mechanisms. */
+    private void setUpBaymax() {
+        baymax.setBattery(new Baymax.Battery() {
+            @Override
+            public double volts() {
+                return batteryVolts();
+            }
+        });
+        baymax.addPatient(new Baymax.Patient() {
+            @Override
+            public void examine(CareReport report) {
+                examineRobot(report);
+            }
+        });
+        baymax.watchCount("Odometry", new Baymax.Counter() {
+            @Override
+            public int count() {
+                return follower.getRejectedJumpCount();
+            }
+        }, "jumped: reading ignored", "Check the odometry pods (tension, wheels) and their cable");
+        baymax.watchCount("Odometry", new Baymax.Counter() {
+            @Override
+            public int count() {
+                return follower.getBadPoseCount();
+            }
+        }, "bad reading ignored", "Check the Pinpoint cable and ESD");
+        baymax.watchCondition("Odometry", new Baymax.Condition() {
+            @Override
+            public boolean active() {
+                return follower.isPoseLost();
+            }
+        }, "lost: motors stopped", "Check the Pinpoint cable / ESD, then restart the OpMode");
+    }
+
+    /** What BAYMAX finds wrong with the robot itself (mechanisms are added by the OpMode). */
+    private void examineRobot(CareReport report) {
+        double volts = batteryVolts();
+        Pose velocity = follower.getVelocity();
+        boolean standingStill = Math.hypot(velocity.x, velocity.y) < 2;
+        if (!Double.isNaN(volts) && standingStill) {
+            if (volts < controls.lowBattery - 1) {
+                report.add("Battery", 7, String.format(Locale.US, "%.2f V standing still: nearly empty", volts),
+                        "Change the battery now");
+            } else if (volts < controls.lowBattery) {
+                report.add("Battery", 4, String.format(Locale.US, "%.2f V standing still (under %.1f V)", volts,
+                        controls.lowBattery), "Put in a charged battery before the match");
+            }
+        }
+        if (!follower.isStartingPoseSet()) {
+            report.add("Odometry", 3, "start pose never set: the robot thinks it is at (0, 0)",
+                    "Call setStartingPose(...) in init");
+        }
+        if (follower.getLocalizer() instanceof com.baymax.baygo.localization.PinpointLocalizer) {
+            String status = String.valueOf(((com.baymax.baygo.localization.PinpointLocalizer) follower.getLocalizer()).getStatus());
+            if (status.startsWith("FAULT")) {
+                report.add("Odometry", 8, "Pinpoint " + status, "Check the pods and the I2C cable");
+            }
+        }
+        if (follower.isPoseLost()) {
+            report.add("Odometry", 9, "returns garbage: motors stopped", "Check the Pinpoint cable / ESD, then restart");
+        } else if (follower.getBadPoseCount() > 0) {
+            report.add("Odometry", 2, follower.getBadPoseCount() + " bad readings ignored",
+                    "Check the Pinpoint cable if this keeps growing");
+        }
+        if (follower.getRejectedJumpCount() > 0) {
+            report.add("Odometry", Math.min(5, 2 + follower.getRejectedJumpCount() / 5),
+                    follower.getRejectedJumpCount() + " jumps ignored", "Check the pods if this keeps growing");
+        }
+        double loop = follower.getAverageLoopTime();
+        if (loop > BaygoTelemetry.SLOW_LOOP) {
+            report.add("Loop", loop > 2 * BaygoTelemetry.SLOW_LOOP ? 6 : 4,
+                    String.format(Locale.US, "slow loop %.0f ms", loop * 1000),
+                    "Fewer sensor reads per loop, bulk reads on, no sleep()");
+        }
+        if (follower.getDuplicateUpdateCount() > 0) {
+            report.add("Loop", 4, "follower.update() called twice per loop (" + follower.getDuplicateUpdateCount() + " times)",
+                    "Call it once per loop");
+        }
+        List<String> clashes = buttonClashes();
+        if (!clashes.isEmpty()) {
+            report.add("Buttons", 3, clashes.get(0) + (clashes.size() > 1 ? " (+" + (clashes.size() - 1) + " more)" : ""),
+                    "Change one of them on the dashboard (Controls)");
+        }
     }
 
     /** DriverControls are read every loop, so changes from the dashboard apply right away. */
@@ -143,7 +260,29 @@ public class BaygoRobot {
         applyControls();
         spotLock.update();
         aiming.update(follower.getPose(), follower.getVelocity());
+        watchSpotLock();
+        baymax.setChip(chip.name(), stance);
+        baymax.update();
         showOnDashboard();
+    }
+
+    /** Ows from the spot lock: blocked on the way, or shoved off a locked spot. */
+    private void watchSpotLock() {
+        SpotLock.State state = spotLock.getState();
+        if (state == SpotLock.State.BLOCKED && lastLockState != SpotLock.State.BLOCKED) {
+            baymax.ow("Spot lock", "blocked on the way to " + spotName(spotLock.getActiveSlot())
+                            + (controls.lock.newAngle ? ": looking for a new angle" : ""),
+                    controls.baymax.personality ? Baymax.NEW_ANGLE : "Drive around it, or wait for the way to clear");
+        }
+        lastLockState = state;
+        double off = spotLock.isLocked() ? spotLock.distanceToSpot() : 0;
+        if (off > SHOVE_OW && !shoveNoted) {
+            shoveNoted = true;
+            baymax.ow("Spot lock", String.format(Locale.US, "shoved %.0f in off %s: pushing back", off,
+                    stance ? "the stance" : spotName(spotLock.getActiveSlot())), "");
+        } else if (off < SHOVE_OW / 2) {
+            shoveNoted = false;
+        }
     }
 
     /** Robot, path, HIVE state and the shot on the BAYGO Dashboard (does nothing when it is off). */
@@ -167,6 +306,8 @@ public class BaygoRobot {
         BaygoDashboard.put("hive/tips", hive.getTipCount());
         BaygoDashboard.put("drive/fieldCentric", fieldCentric);
         BaygoDashboard.put("drive/autoDriving", autoDriving);
+        BaygoDashboard.put("drive/chip", chip.name());
+        BaygoDashboard.put("drive/stance", stance);
         showSpotLock();
 
         Vector2d pivot = BioBuzz.hivePivot(alliance);
@@ -193,8 +334,8 @@ public class BaygoRobot {
             return;
         }
         Pose spot = spotLock.getTarget();
-        String name = spotName(spotLock.getActiveSlot());
-        String color = spotLock.isLocked() ? "#4ade80"
+        String name = stance ? "STANCE" : spotName(spotLock.getActiveSlot());
+        String color = stance ? CareChip.KARATE.color : spotLock.isLocked() ? "#4ade80"
                 : spotLock.getState() == SpotLock.State.BLOCKED ? "#f87171" : "#F2C230";
         BaygoDashboard.put("lock/spot", name);
         BaygoDashboard.put("lock/distance", spotLock.distanceToSpot());
@@ -204,8 +345,8 @@ public class BaygoRobot {
         double labelY = spot.y > 20 ? spot.y - outline / 2 - 3 : spot.y + outline / 2 + 3;
         BaygoDashboard.draw("lock",
                 FieldShape.robot(spot, outline).stroke(color).width(0.7).dashed(),
-                FieldShape.text(spot.x, labelY, (spotLock.isLocked() ? "LOCKED " : "") + name)
-                        .fill(color).size(3));
+                FieldShape.text(spot.x, labelY, stance ? name : (spotLock.isLocked() ? "LOCKED " : "")
+                        + name + (spotLock.isGoingAround() ? " (new angle)" : "")).fill(color).size(3));
         lockDrawn = true;
     }
 
@@ -335,6 +476,18 @@ public class BaygoRobot {
         } else if (command.lockRumble > 0) {
             driver.rumble(LOCK_RUMBLE_MS);
         }
+        if (command.chipRumble == 1) {
+            driver.rumble(0.35, 0.35, 450);
+        } else if (command.chipRumble == 2) {
+            driver.runRumbleEffect(new Gamepad.RumbleEffect.Builder()
+                    .addStep(1, 1, 90).addStep(0, 0, 70).addStep(1, 1, 90).build());
+        }
+        if (command.fistBump) {
+            FistBump.play(driver, operator);
+        }
+        if (command.owRumble) {
+            driver.rumble(0.6, 0.6, 120);
+        }
     }
 
     private static final int LOCK_RUMBLE_MS = 250;
@@ -356,6 +509,7 @@ public class BaygoRobot {
             command.snapRight = driverPressed(edges, GamepadButton.DPAD_RIGHT);
         }
         command.slow = edges.isDown(1, controls.slowButton) && spotButtonOn(1, controls.slowButton) < 0;
+        command.toggleChip = driverPressed(edges, controls.chipButton);
         command.spot = -1;
         command.teachSpot = -1;
         GamepadButton teach = controls.lock.teachButton;
@@ -393,10 +547,22 @@ public class BaygoRobot {
      * buttons of {@link #readButtons}, spot buttons, time-warning rumbles.
      */
     public void drive(DriverCommand command) {
-        double forward = DriverInputs.shape(command.forward, controls.deadband, controls.stickCurve);
-        double left = DriverInputs.shape(command.left, controls.deadband, controls.stickCurve);
-        double turn = DriverInputs.shape(command.turn, controls.deadband, controls.stickCurve) * controls.turnSpeed;
+        if (command.toggleChip) {
+            setChip(chip.other());
+            command.chipRumble = chip == CareChip.KARATE ? 2 : 1;
+        }
+        boolean karate = chip == CareChip.KARATE;
+        double curve = karate ? controls.karate.stickCurve : controls.stickCurve;
+        double turnScale = karate ? controls.karate.turnSpeed : controls.turnSpeed;
+        double forward = DriverInputs.shape(command.forward, controls.deadband, curve);
+        double left = DriverInputs.shape(command.left, controls.deadband, curve);
+        double turn = DriverInputs.shape(command.turn, controls.deadband, curve) * turnScale;
         boolean sticksMoved = forward != 0 || left != 0 || turn != 0;
+        if (fistBumpPending) {
+            fistBumpPending = false;
+            command.fistBump = true;
+        }
+        command.owRumble = baymax.justSaidOw() && controls.baymax.owRumble;
 
         // Buttons that do not move the base work all the time, even while a spot is held.
         if (command.toggleFieldCentric) {
@@ -426,9 +592,26 @@ public class BaygoRobot {
         if (teleOpTimer.justReached(controls.lastWarning)) {
             command.rumbleBlips = 4;
         }
-        if (spotLock.justLocked() && controls.lock.rumble) {
+        if (spotLock.justLocked() && controls.lock.rumble && !stance) {
             int slot = spotLock.getActiveSlot();
-            command.lockRumble = slot >= 0 ? controls.lock.slot(slot).gamepad : 1;
+            if (slot >= 0 && controls.lock.slot(slot).spot == SpotLock.Spot.PARK) {
+                // Parked and locked: a fist bump for both drivers.
+                command.fistBump = true;
+                baymax.fistBump();
+            } else {
+                command.lockRumble = slot >= 0 ? controls.lock.slot(slot).gamepad : 1;
+            }
+        }
+
+        if (stance) {
+            boolean snapPressed = command.snapUp || command.snapLeft || command.snapDown || command.snapRight;
+            if (!spotLock.isActive() || spotLock.getActiveSlot() >= 0) {
+                stance = false;   // a spot button (or something else) took over
+            } else if (sticksMoved || !karate || snapPressed || command.toggleAim) {
+                spotLock.release();
+                stance = false;
+                sticksStillSince = Double.NaN;
+            }
         }
 
         if (spotLock.isActive()) {
@@ -466,8 +649,39 @@ public class BaygoRobot {
         } else if (!snapActive) {
             follower.clearHeadingTarget();
         }
-        follower.setTeleOpMaxPower(slow ? controls.slowPower : 1.0);
+        // Low battery care: a little less top power while the battery sags (BAYMAX).
+        follower.setTeleOpMaxPower((slow ? controls.slowPower : 1.0) * baymax.getPowerScale());
         follower.setTeleOpDrive(forward, left, turn, !fieldCentric);
+        takeStance(karate, sticksMoved);
+    }
+
+    /** KARATE: sticks let go for a moment and the robot nearly stopped: plant it right here. */
+    private void takeStance(boolean karate, boolean sticksMoved) {
+        if (!karate || !controls.karate.stance || sticksMoved || autoDriving) {
+            sticksStillSince = Double.NaN;
+            return;
+        }
+        double now = follower.getClock().seconds();
+        if (Double.isNaN(sticksStillSince)) {
+            sticksStillSince = now;
+        }
+        Pose velocity = follower.getVelocity();
+        boolean slowEnough = Math.hypot(velocity.x, velocity.y) < controls.karate.stanceSpeed
+                && Math.abs(velocity.heading) < STANCE_TURN_RATE;
+        boolean headingSettled = Math.abs(follower.getHeadingError()) < STANCE_HEADING;
+        double idle = now - sticksStillSince;
+        // Coasting to a stop first keeps the lock from pulling back; a robot that is being pushed is planted anyway.
+        if (idle < controls.karate.stanceDelay
+                || (!(slowEnough && headingSettled) && idle < controls.karate.stanceDelay + STANCE_MAX_WAIT)) {
+            return;
+        }
+        Pose here = follower.getPose();
+        double heading = aimChassis
+                ? hive.target(aiming.getTargetCell()).position().minus(here.position()).angle()
+                : here.heading;
+        spotLock.goTo(-1, new Pose(here.x, here.y, heading));
+        stance = true;
+        sticksStillSince = Double.NaN;
     }
 
     // ---------------------------------------------------------------- spot buttons (go there and lock)
@@ -480,6 +694,7 @@ public class BaygoRobot {
         SpotLock.Slot slot = controls.lock.slot(index);
         autoDriving = false;
         snapActive = false;
+        stance = false;
         spotLock.press(index, spotPose(slot));
     }
 
@@ -553,6 +768,7 @@ public class BaygoRobot {
     /** Drives to any pose by itself and locks there (the button-free version). */
     public void goToAndLock(Pose target) {
         autoDriving = false;
+        stance = false;
         spotLock.goTo(-1, target);
     }
 
@@ -601,6 +817,7 @@ public class BaygoRobot {
         claim(uses, clashes, 1, controls.slowButton, "slow");
         claim(uses, clashes, 1, controls.fieldCentricButton, "field-centric");
         claim(uses, clashes, 1, controls.resetHeadingButton, "reset heading");
+        claim(uses, clashes, 1, controls.chipButton, "chip (healthcare / karate)");
         if (controls.dpadSnaps) {
             claim(uses, clashes, 1, GamepadButton.DPAD_UP, "snap heading");
             claim(uses, clashes, 1, GamepadButton.DPAD_DOWN, "snap heading");
@@ -684,6 +901,7 @@ public class BaygoRobot {
     /** Drives by itself to any pose, around the HIVE frame if needed (sticks cancel, no lock). */
     public void goTo(Pose target) {
         spotLock.clear();
+        stance = false;
         PathChain path = BioBuzz.routedPath(follower.getPose(), target);
         follower.followPath(path);
         autoDriving = true;
@@ -708,6 +926,46 @@ public class BaygoRobot {
         snapActive = true;
         aimChassis = false;
         follower.setTeleOpHeadingTarget(MathUtil.normalizeAngle(heading));
+    }
+
+    // ---------------------------------------------------------------- BAYMAX and the chips
+
+    /**
+     * BAYMAX, the robot's healthcare companion: Ows, the pain scale and low battery care. Add your
+     * mechanisms with {@code baymax().watch("Intake", intake)}; it is updated by {@link #update()}.
+     */
+    public Baymax baymax() {
+        return baymax;
+    }
+
+    /** The chip in BAYMAX's slot: HEALTHCARE (normal driving) or KARATE (defense, stance). */
+    public CareChip getChip() {
+        return chip;
+    }
+
+    /** Puts a chip in (the chip button swaps them). */
+    public void setChip(CareChip newChip) {
+        if (newChip == null || newChip == chip) {
+            return;
+        }
+        chip = newChip;
+        if (chip != CareChip.KARATE && stance) {
+            spotLock.release();
+            stance = false;
+        }
+        BaygoDashboard.log(chip == CareChip.KARATE ? "KARATE chip in: defense driving, stance on"
+                : "HEALTHCARE chip in: normal driving");
+    }
+
+    /** True while the KARATE stance plants the robot (the sticks move it again). */
+    public boolean isInStance() {
+        return stance;
+    }
+
+    /** Fist bump both drivers on the next drive(gamepad1, gamepad2) call, and on the dashboard. */
+    public void fistBump() {
+        fistBumpPending = true;
+        baymax.fistBump();
     }
 
     // ---------------------------------------------------------------- information
@@ -788,9 +1046,11 @@ public class BaygoRobot {
             telemetry.addData("Flywheel for this shot", "%.0f", shot.flywheelSpeed);
         }
         telemetry.addData("Shot", shootingAdvice());
-        telemetry.addData("Drive", "%s%s%s%s%s%s", fieldCentric ? "field-centric" : "robot-centric",
-                slow ? " | SLOW" : "", aimChassis ? " | AIM" : "", snapActive ? " | SNAP" : "",
-                autoDriving ? " | AUTO-DRIVE" : "", spotLock.isActive() ? " | " + spotLock.getState() : "");
+        telemetry.addData("Drive", "%s%s%s%s%s%s%s", fieldCentric ? "field-centric" : "robot-centric",
+                chip == CareChip.KARATE ? (stance ? " | KARATE stance" : " | KARATE") : "",
+                slow ? (controls.baymax.personality ? " | SLOW (" + Baymax.NOT_FAST + ")" : " | SLOW") : "",
+                aimChassis ? " | AIM" : "", snapActive ? " | SNAP" : "",
+                autoDriving ? " | AUTO-DRIVE" : "", spotLock.isActive() && !stance ? " | " + spotLock.getState() : "");
         telemetry.addData("Spot", spotLock.isActive() ? spotLock.describe() : spotButtonsHelp());
         for (String clash : buttonClashes()) {
             telemetry.addData("Button clash", clash);
@@ -802,6 +1062,10 @@ public class BaygoRobot {
             telemetry.addData("Spot taught", "%s %s at %s%s", controls.lock.slot(taughtSlot).buttonName(),
                     "(spot " + (taughtSlot + 1) + ")", follower.getPose(), taughtSaved ? ", saved" : ", until the robot restarts");
         }
-        BaygoTelemetry.addWarnings(telemetry, follower);
+        if (controls.baymax.enabled) {
+            baymax.addTelemetry(telemetry);
+        } else {
+            BaygoTelemetry.addWarnings(telemetry, follower);
+        }
     }
 }

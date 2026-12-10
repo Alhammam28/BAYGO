@@ -376,6 +376,16 @@ final class DashboardServer {
                 send(output, 200, json, "{\"ok\":true}");
                 return true;
             }
+            if (post && (path.equals("/api/baymax/scan") || path.equals("/api/baymax/satisfied"))) {
+                if (path.endsWith("scan")) {
+                    BaygoDashboard.requestScan();
+                } else {
+                    BaygoDashboard.requestSatisfied();
+                }
+                // patient: an OpMode with BAYMAX has sent a report (it answers on its next loop).
+                send(output, 200, json, "{\"ok\":true,\"patient\":" + data.hasCare() + "}");
+                return true;
+            }
             if (post && path.equals("/api/checklist/clear")) {
                 BaygoDashboard.clearChecklist();
                 send(output, 200, json, "{\"ok\":true}");

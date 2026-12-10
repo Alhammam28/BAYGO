@@ -1,6 +1,10 @@
 package org.firstinspires.ftc.teamcode.baygo.tuning;
 
 import com.baymax.baygo.Baygo;
+import com.baymax.baygo.baymax.Baymax;
+import com.baymax.baygo.baymax.CareReport;
+import com.baymax.baygo.baymax.FistBump;
+import com.baymax.baygo.baymax.PainScale;
 import com.baymax.baygo.dashboard.BaygoDashboard;
 import com.baymax.baygo.geometry.Pose;
 import com.baymax.baygo.localization.PinpointLocalizer;
@@ -28,6 +32,8 @@ import java.util.Locale;
  * move, intake and kicker current, camera and dashboard, with PASS/WARN/FAIL on the Driver
  * Station and the dashboard (Live tab, checklist). The drive wheels only spin when A was pressed
  * during INIT (put the robot on a stand for that). Take the balls out: the kicker turns briefly.
+ * BAYMAX rates the result on the pain scale; when it is done, press A to say "I am satisfied with
+ * my care" and get a fist bump.
  */
 @TeleOp(name = "BAYGO Self Test", group = "BAYGO")
 public class SelfTest extends LinearOpMode {
@@ -37,6 +43,8 @@ public class SelfTest extends LinearOpMode {
     private static final double TEST_RPM = 3000;
 
     private Checklist checks;
+    private boolean finished;
+    private boolean satisfied;
 
     @Override
     public void runOpMode() {
@@ -53,6 +61,7 @@ public class SelfTest extends LinearOpMode {
                 wheelTest = !wheelTest;
             }
             telemetry.addLine(Baygo.banner());
+            telemetry.addLine(Baymax.HELLO);
             telemetry.addLine("BAYGO Self Test: take the balls out, keep hands clear of the shooter.");
             telemetry.addData("[A] Spin each drive wheel", wheelTest ? "YES (robot on a stand!)" : "no");
             telemetry.addLine("Press START.");
@@ -81,8 +90,17 @@ public class SelfTest extends LinearOpMode {
         show();
         checkCamera();
         checkDashboard();
+        finished = true;
+        BaygoDashboard.log(Baymax.SCAN_COMPLETE + " " + Baymax.fromChecklist(checks, getRuntime()).summary());
 
         while (opModeIsActive()) {
+            if (!satisfied && gamepad1.aWasPressed()) {
+                // "I am satisfied with my care." Ba-la-la-la-la.
+                satisfied = true;
+                FistBump.play(gamepad1, gamepad2);
+                BaygoDashboard.fistBump();
+                BaygoDashboard.log(Baymax.SATISFIED);
+            }
             show();
             sleep(100);
         }
@@ -90,6 +108,12 @@ public class SelfTest extends LinearOpMode {
 
     private void show() {
         telemetry.addLine(checks.allPassed() ? "READY FOR THE MATCH" : "CHECK THE ITEMS BELOW");
+        CareReport care = Baymax.fromChecklist(checks, getRuntime());
+        int pain = care.getPain();
+        telemetry.addData("BAYMAX", "pain %d/10 %s %s", pain, PainScale.bar(pain), PainScale.describe(pain));
+        if (finished) {
+            telemetry.addLine(satisfied ? Baymax.FIST_BUMP : Baymax.SATISFIED_QUESTION + " Press A.");
+        }
         telemetry.addLine(checks.summary());
         for (String line : checks.lines()) {
             telemetry.addLine(line);

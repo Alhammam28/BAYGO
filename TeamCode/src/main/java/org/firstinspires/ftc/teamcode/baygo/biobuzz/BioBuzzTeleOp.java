@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.baygo.biobuzz;
 
 import com.baymax.baygo.Baygo;
+import com.baymax.baygo.baymax.Baymax;
 import com.baymax.baygo.robot.BaygoRobot;
 import com.baymax.baygo.season.biobuzz.StartPosition;
 import com.baymax.baygo.shooting.ShotReadiness;
@@ -23,6 +24,9 @@ import org.firstinspires.ftc.teamcode.baygo.Shooter;
  * left bumper = reverse intake, X = the HIVE tipped. The turret always points at the upward CELL.
  * Both gamepads rumble when a shot becomes ready; PS4/PS5 lights show green ready, yellow getting
  * ready, red cannot score from here. With a webcam the AprilTags keep the pose and HIVE state right.
+ * gamepad1 L3 swaps the chip: HEALTHCARE (normal) / KARATE (defense: let go of the sticks and the
+ * robot plants itself). BAYMAX watches the robot: an Ow for every jam, block or shove, the pain
+ * scale on the Driver Station, and a fist bump when the robot parks and locks.
  */
 public abstract class BioBuzzTeleOp extends OpMode {
     private BaygoRobot robot;
@@ -42,6 +46,12 @@ public abstract class BioBuzzTeleOp extends OpMode {
         if (!continuedFromAuto) {
             robot.setStartingPose(StartPosition.CELL_SIDE.pose(alliance()));
         }
+        // BAYMAX looks after the shooter too: an Ow for every jam, a finding for a missing motor.
+        Baymax baymax = robot.baymax();
+        baymax.watch("Intake", shooter.getIntake());
+        baymax.watch("Kicker", shooter.getKicker());
+        baymax.watchMotors("Flywheel", shooter.getFlywheel().getMotors());
+        baymax.watchMotors("Turret", shooter.getTurret().getMotors());
     }
 
     @Override
@@ -55,8 +65,10 @@ public abstract class BioBuzzTeleOp extends OpMode {
                     + StartPosition.CELL_SIDE.wallName(alliance()) + ").");
         }
         telemetry.addData("Camera", vision.status());
+        telemetry.addData("Robot", robot.getPose());
         robot.addBattery(telemetry);
-        robot.addTelemetry(telemetry);
+        // "Hello. I am BAYMAX..." and the robot's answer on the pain scale, with each finding.
+        robot.baymax().addCheckup(telemetry);
     }
 
     @Override
