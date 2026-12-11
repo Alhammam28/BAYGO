@@ -53,7 +53,8 @@ public final class BioBuzzAutoPlan {
         Step(Kind kind, String label, PathChain path, double seconds) {
             this.kind = kind;
             this.label = label;
-            this.path = path;
+            // The step's label names its path, so the test log and precision report show "to shot 1".
+            this.path = path != null && path.getName().isEmpty() && label != null ? path.named(label) : path;
             this.seconds = seconds;
         }
 

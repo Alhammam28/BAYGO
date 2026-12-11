@@ -15,6 +15,7 @@ public class PathChain {
     private final List<Path> paths;
     private final List<PathCallback> callbacks;
     private final double[] lengthAfter;
+    private String name = "";
 
     public PathChain(List<Path> paths, List<PathCallback> callbacks) {
         if (paths.isEmpty()) {
@@ -55,5 +56,19 @@ public class PathChain {
 
     public Pose getEndPose() {
         return paths.get(paths.size() - 1).getEndPose();
+    }
+
+    /**
+     * Names the chain, for example "first shot": the dashboard's test log and precision report
+     * then show it by name and compare it with the same chain in earlier runs.
+     */
+    public PathChain named(String chainName) {
+        name = chainName == null ? "" : chainName.trim();
+        return this;
+    }
+
+    /** The chain's name, or "" when it has none. */
+    public String getName() {
+        return name;
     }
 }

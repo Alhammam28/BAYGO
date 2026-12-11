@@ -106,6 +106,11 @@ public class Follower {
     private double reachedEndTime;
     private double stoppedSince = Double.NaN;
     private double pathStartTime;
+    /** When the current chain started (pathStartTime restarts at every path of the chain). */
+    private double chainStartTime;
+    /** The last few chains that ended, oldest first (the dashboard's test log reads them). */
+    private final java.util.ArrayDeque<PathResult> pathResults = new java.util.ArrayDeque<>();
+    private int pathResultCount;
     private boolean[] callbackDone = new boolean[0];
     private double[] cornerSpeeds = new double[0];
     private double lastHeadingGoal = Double.NaN;
@@ -283,6 +288,7 @@ public class Follower {
         cornerSpeeds = cornerSpeedLimits(pathChain);
         double now = clock.seconds();
         pathStartTime = now;
+        chainStartTime = now;
         progressTime = now;
         progressRemaining = Double.POSITIVE_INFINITY;
         resetControllers();
@@ -455,7 +461,9 @@ public class Follower {
             boolean gaveUp = !Double.isNaN(stoppedSince) && now - stoppedSince > endTimeout;
             boolean tooLong = now - reachedEndTime > endTimeout + MAX_EXTRA_END_TIME
                     && endPose.distanceTo(pose) < END_ZONE_FOR_TIME_LIMIT;
-            if (isSettledAt(endPose, positionTolerance, headingTolerance) || gaveUp || tooLong) {
+            boolean settled = isSettledAt(endPose, positionTolerance, headingTolerance);
+            if (settled || gaveUp || tooLong) {
+                recordResult(activeChain, endPose, now, settled ? PathResult.Ending.SETTLED : PathResult.Ending.GAVE_UP);
                 finishChain(activeChain, endPose);
             }
             return;
@@ -482,6 +490,7 @@ public class Follower {
             stuck = true;
             holdTarget = pose;
             mode = Mode.HOLDING;
+            recordResult(activeChain, activeChain.getEndPose(), now, PathResult.Ending.STUCK);
             return;
         }
         driveError = distanceBeforeBraking(activeChain, path, remainingOnPath, alongSpeed);
@@ -542,6 +551,16 @@ public class Follower {
                     return;
                 }
             }
+        }
+    }
+
+    /** Keeps how the chain ended (last 20). */
+    private void recordResult(PathChain endedChain, Pose target, double now, PathResult.Ending ending) {
+        pathResultCount++;
+        pathResults.addLast(new PathResult(endedChain.getName(), pathResultCount, target, pose,
+                MathUtil.angleDifference(target.heading, pose.heading), now - chainStartTime, ending, now));
+        while (pathResults.size() > 20) {
+            pathResults.removeFirst();
         }
     }
 
@@ -893,6 +912,21 @@ public class Follower {
     /** Distance left to the end of the chain, or to the held point (inches). */
     public double getRemainingDistance() {
         return remainingDistance;
+    }
+
+    /** Chains that ended so far (settled, gave up or stuck); counts up from 0. */
+    public int getPathResultCount() {
+        return pathResultCount;
+    }
+
+    /** How the last chain ended, or null before the first one ended. */
+    public PathResult getLastPathResult() {
+        return pathResults.peekLast();
+    }
+
+    /** The last 20 chains that ended, oldest first. */
+    public List<PathResult> getPathResults() {
+        return new java.util.ArrayList<>(pathResults);
     }
 
     /** Readings that jumped further than the robot can move in one loop and were thrown away. */

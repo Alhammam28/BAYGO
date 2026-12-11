@@ -217,9 +217,9 @@
 
   var currentTab = 'live';
   var TAB_VIEWS = {live: 'liveView', planner: 'plannerView', paths: 'pathsView', logs: 'logsView', practice: 'practiceView',
-    hardware: 'hardwareView'};
+    hardware: 'hardwareView', tests: 'testsView'};
   var TAB_BUTTONS = {live: 'tabLive', planner: 'tabPlanner', paths: 'tabPaths', logs: 'tabLogs', practice: 'tabPractice',
-    hardware: 'tabHardware'};
+    hardware: 'tabHardware', tests: 'tabTests'};
 
   function currentView() {
     return {live: liveView, planner: planView, paths: visView, logs: logView, practice: practiceView}[currentTab];
@@ -257,6 +257,8 @@
       renderPracticeHud();
     } else if (name === 'hardware') {
       loadHardware();
+    } else if (name === 'tests') {
+      loadTests();
     } else {
       resizeView(liveView);
     }
@@ -3952,6 +3954,9 @@
     return api('/api/practice').then(function (reply) {
       practice.available = !!reply.available;
       $('tabPractice').classList.toggle('hidden', !practice.available);
+      if (practice.available) {
+        loadChallenges();
+      }
       if (practice.available && (query.get('tab') || localStorage.getItem('baygo.tab')) === 'practice') {
         showTab('practice');
       }
@@ -4032,7 +4037,13 @@
       if (!reply.running) {
         setPracticeRunning(false);
         var values = telemetry.values || {};
-        toast('Time! ' + (values['practice/scored'] || 0) + ' balls scored, ' + (values['practice/tips'] || 0) + ' TIPs');
+        if (reply.result && reply.result !== 'Time!') {
+          toast(reply.result);
+          challenges.latest = {id: practice.challenge, driver: practice.driver};
+          loadChallenges();
+        } else {
+          toast('Time! ' + (values['practice/scored'] || 0) + ' balls scored, ' + (values['practice/tips'] || 0) + ' TIPs');
+        }
       }
     }, function () {
       practice.sending = false;
@@ -4041,7 +4052,7 @@
 
   function setPracticeRunning(running) {
     practice.running = running;
-    $('prStart').textContent = running ? 'Restart' : 'Start a 2:00 TeleOp';
+    $('prStart').textContent = running ? 'Restart' : startLabel();
     $('prStop').disabled = !running;
     clearInterval(practice.timer);
     practice.timer = running ? setInterval(sendPracticeInput, 40) : null;
@@ -4088,6 +4099,10 @@
     var care = baymax.care;
     if (care) {
       tiles.push(['BAYMAX', care.pain + '/10', painClass(care.pain) + ' compact']);
+    }
+    var running = challenges.byId[values['practice/challenge']];
+    if (running && running.id !== 'FREE') {
+      tiles.unshift([running.label, values['practice/progress'] || '-', 'challenge']);
     }
     var defense = values['practice/defense'];
     if (defense && defense !== 'OFF') {
@@ -4163,15 +4178,21 @@
     applyPracticeTurn();
     $('prStart').addEventListener('click', function () {
       var alliance = $('prAlliance').value;
+      var chosen = challenges.byId[$('prChallenge').value];
+      var driver = $('prDriver').value.trim();
       api('/api/practice/start', {alliance: alliance, driverView: $('prDriverView').checked ? 'true' : 'false',
-        defense: $('prDefense').checked ? 'true' : 'false'}).then(function () {
+        defense: $('prDefense').checked ? 'true' : 'false', challenge: chosen ? chosen.id : 'FREE',
+        driver: driver}).then(function () {
         practice.alliance = alliance;
+        practice.challenge = chosen ? chosen.id : 'FREE';
+        practice.driver = driver || 'Driver';
         setPracticeRunning(true);
         applyPracticeTurn();
         $('prCanvas').focus();
-        toast('Practice started: drive!');
+        toast(chosen && chosen.id !== 'FREE' ? chosen.label + ': go!' : 'Practice started: drive!');
       }).catch(function (error) { toast(error.message, true); });
     });
+    wireChallenges();
     $('prStop').addEventListener('click', function () {
       api('/api/practice/stop', {}).then(function () { setPracticeRunning(false); }).catch(function (error) { toast(error.message, true); });
     });
@@ -4193,6 +4214,115 @@
       delete practice.keys[event.code];
     });
     window.addEventListener('blur', function () { practice.keys = {}; });
+  }
+
+  // ------------------------------------------------------------------ practice: driver challenges and leaderboards
+
+  var challenges = {list: [], byId: {}, latest: null};
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function loadChallenges() {
+    return api('/api/practice/challenges').then(showChallenges).catch(function () { /* robot dashboards have no practice */ });
+  }
+
+  function showChallenges(reply) {
+    challenges.list = reply.challenges || [];
+    challenges.byId = {};
+    challenges.list.forEach(function (challenge) { challenges.byId[challenge.id] = challenge; });
+    var select = $('prChallenge');
+    var wanted = select.value && select.value !== 'FREE' ? select.value
+      : (localStorage.getItem('baygo.practiceChallenge') || 'FREE');
+    select.innerHTML = '';
+    challenges.list.forEach(function (challenge) {
+      var option = document.createElement('option');
+      option.value = challenge.id;
+      option.textContent = challenge.id === 'FREE' ? 'Free practice (2:00)' : challenge.label;
+      select.appendChild(option);
+    });
+    select.value = challenges.byId[wanted] ? wanted : 'FREE';
+    describeChallenge();
+  }
+
+  function startLabel() {
+    var chosen = challenges.byId[$('prChallenge').value];
+    return !chosen || chosen.id === 'FREE' ? 'Start a 2:00 TeleOp' : 'Start: ' + chosen.label;
+  }
+
+  function formatChallengeResult(challenge, value) {
+    return challenge.unit === 's' ? Number(value).toFixed(1) + ' s' : Math.round(value) + ' ' + challenge.unit;
+  }
+
+  function shortDay(millis) {
+    var date = new Date(millis);
+    return isNaN(date.getTime()) ? '' : MONTHS[date.getMonth()] + ' ' + date.getDate();
+  }
+
+  function describeChallenge() {
+    var chosen = challenges.byId[$('prChallenge').value];
+    var help = chosen ? chosen.help : '';
+    if (chosen && chosen.id !== 'FREE') {
+      help += ' (' + Math.round(chosen.seconds) + ' s' + (chosen.defense ? ', defense robot on)' : ', no defense robot)');
+    }
+    $('prChallengeHelp').textContent = help;
+    if (!practice.running) {
+      $('prStart').textContent = startLabel();
+    }
+    renderChallengeBoard();
+  }
+
+  function renderChallengeBoard() {
+    var chosen = challenges.byId[$('prChallenge').value];
+    var box = $('prBoardBox');
+    box.classList.toggle('hidden', !chosen || chosen.id === 'FREE');
+    if (!chosen || chosen.id === 'FREE') {
+      return;
+    }
+    $('prBoardTitle').textContent = 'Leaderboard: ' + chosen.label + (chosen.lowerIsBetter ? ' (fastest)' : ' (most)');
+    var board = chosen.board || [];
+    var table = $('prBoard');
+    table.innerHTML = '';
+    $('prBoardEmpty').classList.toggle('hidden', board.length > 0);
+    $('prBoardClear').disabled = board.length === 0;
+    var newest = 0;
+    board.forEach(function (entry) { newest = Math.max(newest, entry.when || 0); });
+    var latest = challenges.latest && challenges.latest.id === chosen.id;
+    board.forEach(function (entry, index) {
+      var row = table.insertRow();
+      row.className = (index === 0 ? 'first' : '') + (latest && entry.when === newest ? ' latest' : '');
+      var cells = [
+        ['place', String(index + 1)],
+        ['driver', entry.driver || 'Driver'],
+        ['result', formatChallengeResult(chosen, entry.result)],
+        ['when', (entry.alliance ? entry.alliance + ' ' : '') + shortDay(entry.when)]
+      ];
+      cells.forEach(function (cell) {
+        var td = row.insertCell();
+        td.className = cell[0];
+        td.textContent = cell[1];
+      });
+    });
+  }
+
+  function wireChallenges() {
+    $('prDriver').value = localStorage.getItem('baygo.practiceDriver') || '';
+    $('prDriver').addEventListener('change', function () {
+      localStorage.setItem('baygo.practiceDriver', $('prDriver').value.trim());
+    });
+    $('prChallenge').addEventListener('change', function () {
+      localStorage.setItem('baygo.practiceChallenge', $('prChallenge').value);
+      challenges.latest = null;
+      describeChallenge();
+    });
+    $('prBoardClear').addEventListener('click', function () {
+      var chosen = challenges.byId[$('prChallenge').value];
+      if (!chosen || !window.confirm('Clear the ' + chosen.label + ' leaderboard?')) {
+        return;
+      }
+      api('/api/practice/challenges/clear', {challenge: chosen.id}).then(function (reply) {
+        showChallenges(reply);
+        toast('Leaderboard cleared');
+      }).catch(function (error) { toast(error.message, true); });
+    });
   }
 
   // ------------------------------------------------------------------ visualizer: markers, actions, routing, auto export
@@ -4432,11 +4562,377 @@
 
   // ------------------------------------------------------------------ hardware (motors, gearboxes, servos)
 
+  // ------------------------------------------------------------------ tests: test log and precision
+
+  var tests = {data: null, precision: null, timer: null, opMode: '', open: {}};
+
+  function loadTests() {
+    clearTimeout(tests.timer);
+    Promise.all([api('/api/tests'), api('/api/precision')]).then(function (replies) {
+      tests.data = replies[0];
+      tests.precision = replies[1];
+      renderTests();
+      renderPrecision();
+    }).catch(function (error) {
+      $('testsEmpty').textContent = 'Could not read the tests: ' + error.message;
+      $('testsEmpty').classList.remove('hidden');
+    }).then(function () {
+      if (currentTab === 'tests') {
+        tests.timer = setTimeout(loadTests, 2500);
+      }
+    });
+  }
+
+  function number(value, digits) {
+    return typeof value === 'number' && isFinite(value) ? value.toFixed(digits) : '-';
+  }
+
+  function whenText(millis) {
+    if (!millis) {
+      return '-';
+    }
+    var date = new Date(millis);
+    var pad = function (value) { return (value < 10 ? '0' : '') + value; };
+    return pad(date.getDate()) + '/' + pad(date.getMonth() + 1) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+  }
+
+  function changeLines(changes) {
+    var box = document.createElement('div');
+    if (!changes || !changes.length) {
+      box.className = 'muted';
+      box.textContent = 'no change';
+      return box;
+    }
+    changes.slice(0, 3).forEach(function (change) {
+      var line = document.createElement('span');
+      line.className = 'tests-change';
+      line.textContent = change.id + ' ' + change.from + ' > ' + change.to;
+      box.appendChild(line);
+    });
+    if (changes.length > 3) {
+      var more = document.createElement('span');
+      more.className = 'muted';
+      more.textContent = '+' + (changes.length - 3) + ' more';
+      box.appendChild(more);
+    }
+    box.title = changes.map(function (change) { return change.id + ': ' + change.from + ' > ' + change.to; }).join('\n');
+    return box;
+  }
+
+  function pathsTable(paths) {
+    var table = document.createElement('table');
+    var head = table.insertRow();
+    ['Path', 'Off (in)', 'Heading (deg)', 'Time (s)', 'End'].forEach(function (title) {
+      var th = document.createElement('th');
+      th.textContent = title;
+      head.appendChild(th);
+    });
+    (paths || []).forEach(function (path) {
+      var row = table.insertRow();
+      [path.name, number(path.error, 2), number(path.heading, 1), number(path.seconds, 2),
+        path.ending === 'SETTLED' ? 'settled' : path.ending === 'STUCK' ? 'blocked' : 'gave up'].forEach(function (text) {
+        row.insertCell().textContent = text;
+      });
+    });
+    return table;
+  }
+
+  function renderTests() {
+    var data = tests.data;
+    if (!data) {
+      return;
+    }
+    var select = $('testsOpMode');
+    var names = [];
+    data.tests.forEach(function (test) {
+      if (names.indexOf(test.opMode) < 0) {
+        names.push(test.opMode);
+      }
+    });
+    var wanted = ['ALL'].concat(names);
+    if (select.options.length !== wanted.length || Array.prototype.some.call(select.options, function (option, index) { return option.value !== wanted[index]; })) {
+      select.innerHTML = '';
+      wanted.forEach(function (name) {
+        var option = document.createElement('option');
+        option.value = name;
+        option.textContent = name === 'ALL' ? 'All OpModes' : name;
+        select.appendChild(option);
+      });
+      select.value = names.indexOf(tests.opMode) >= 0 ? tests.opMode : 'ALL';
+    }
+
+    var running = $('testsRunning');
+    if (data.running) {
+      running.classList.remove('hidden');
+      running.innerHTML = '';
+      var title = document.createElement('b');
+      title.textContent = 'Test ' + data.running.number + ' running';
+      running.appendChild(title);
+      running.appendChild(document.createTextNode(' (' + data.running.opMode + '): ' + (data.running.paths || []).length +
+        ' paths ended so far. It is kept when the OpMode stops.'));
+    } else {
+      running.classList.add('hidden');
+    }
+
+    var shown = data.tests.filter(function (test) { return select.value === 'ALL' || test.opMode === select.value; });
+    $('testsEmpty').classList.toggle('hidden', shown.length > 0);
+    var table = $('testsTable');
+    table.innerHTML = '';
+    if (!shown.length) {
+      return;
+    }
+    var head = document.createElement('thead');
+    var headRow = head.insertRow();
+    ['Test', 'When', 'OpMode', 'Changed since the test before', 'Paths', 'Avg off', 'Worst', 'Avg heading', 'Avg time', 'Note', ''].forEach(function (title) {
+      var th = document.createElement('th');
+      th.textContent = title;
+      headRow.appendChild(th);
+    });
+    table.appendChild(head);
+    var body = document.createElement('tbody');
+    table.appendChild(body);
+    shown.forEach(function (test) {
+      var row = body.insertRow();
+      row.className = test.best ? 'best' : '';
+      row.insertCell().textContent = (test.best ? '\u2605 ' : '') + test.number;
+      row.cells[0].title = test.best ? 'Best test of ' + test.opMode + ': smallest average end error' : '';
+      row.insertCell().textContent = whenText(test.started);
+      row.insertCell().textContent = test.opMode;
+      row.insertCell().appendChild(changeLines(test.changes));
+      row.insertCell().textContent = test.count + (test.notSettled ? ' (' + test.notSettled + ' not settled)' : '');
+      row.insertCell().textContent = number(test.meanError, 2) + ' in';
+      row.insertCell().textContent = number(test.worstError, 2) + ' in';
+      row.insertCell().textContent = number(test.meanHeading, 1) + ' deg';
+      row.insertCell().textContent = number(test.meanSeconds, 2) + ' s';
+      row.insertCell().textContent = test.note || '';
+      var actions = row.insertCell();
+      actions.className = 'tests-actions';
+      var details = document.createElement('button');
+      details.className = 'ghost small';
+      details.textContent = tests.open[test.number] ? 'Hide' : 'Paths';
+      details.addEventListener('click', function () {
+        tests.open[test.number] = !tests.open[test.number];
+        renderTests();
+      });
+      var restore = document.createElement('button');
+      restore.className = 'small';
+      restore.textContent = 'Restore';
+      restore.title = 'Put the Tuning values back as they were in test ' + test.number + ' (live; Save keeps them)';
+      restore.addEventListener('click', function () {
+        if (!window.confirm('Put every Tuning value back as it was in test ' + test.number + '?')) {
+          return;
+        }
+        api('/api/tests/restore', {number: test.number}).then(function (reply) {
+          toast('Test ' + test.number + ' restored: ' + reply.moved + ' values changed. Save keeps them.');
+          loadState();
+        }).catch(function (error) { toast(error.message, true); });
+      });
+      var note = document.createElement('button');
+      note.className = 'ghost small';
+      note.textContent = 'Note';
+      note.addEventListener('click', function () {
+        var text = window.prompt('Note for test ' + test.number + ' (new wheels, carpet...)', test.note || '');
+        if (text === null) {
+          return;
+        }
+        api('/api/tests/note', {number: test.number, text: text}).then(loadTests).catch(function (error) { toast(error.message, true); });
+      });
+      actions.appendChild(details);
+      actions.appendChild(restore);
+      actions.appendChild(note);
+      if (tests.open[test.number]) {
+        var extra = body.insertRow();
+        extra.className = 'tests-details';
+        var cell = extra.insertCell();
+        cell.colSpan = 11;
+        cell.appendChild(pathsTable(test.paths));
+        if (test.changes && test.changes.length > 3) {
+          var all = document.createElement('div');
+          all.className = 'tests-change';
+          all.textContent = test.changes.map(function (change) { return change.id + ' ' + change.from + ' > ' + change.to; }).join('   ');
+          cell.appendChild(all);
+        }
+      }
+    });
+  }
+
+  function renderPrecision() {
+    var data = tests.precision;
+    if (!data) {
+      return;
+    }
+    $('precisionTolerance').textContent = 'on target: within ' + data.tolerance.position + ' in and ' + data.tolerance.heading + ' deg';
+    var run = data.run;
+    var runTable = $('precisionRun');
+    runTable.innerHTML = '';
+    var hasRun = run && run.rows && run.rows.length;
+    $('precisionRunTitle').textContent = hasRun
+      ? (run.live ? 'Now: ' : 'Last run: ') + run.opMode + (run.test > 0 ? ' (test ' + run.test + ')' : '')
+      : '';
+    if (hasRun) {
+      fillPrecision(runTable, ['Point', 'Target x, y, heading', 'Off', 'Heading', 'Time', ''], run.rows.map(function (row) {
+        return [row.name, number(row.x, 1) + ', ' + number(row.y, 1) + ', ' + number(row.h, 0) + '\u00b0',
+          number(row.error, 2) + ' in', number(row.heading, 1) + '\u00b0', number(row.seconds, 2) + ' s',
+          {text: row.ok ? 'on target' : 'off', className: row.ok ? 'cell-ok' : 'cell-bad'}];
+      }));
+    }
+    var pointsTable = $('precisionPoints');
+    pointsTable.innerHTML = '';
+    var points = data.points || [];
+    $('precisionEmpty').classList.toggle('hidden', points.length > 0 || hasRun);
+    if (points.length) {
+      fillPrecision(pointsTable, ['OpMode', 'Point', 'Runs', 'Avg', 'Worst', 'On target', 'Last runs'], points.map(function (point) {
+        var inside = Math.round(100 * point.inside);
+        return [point.opMode, point.name, String(point.runs), number(point.mean, 2) + ' in', number(point.worst, 2) + ' in',
+          {text: inside + ' %', className: inside >= 90 ? 'cell-ok' : inside < 60 ? 'cell-bad' : ''},
+          {spark: point.recent, tolerance: data.tolerance.position}];
+      }));
+    }
+  }
+
+  function fillPrecision(table, headings, rows) {
+    var head = document.createElement('thead');
+    var headRow = head.insertRow();
+    headings.forEach(function (title) {
+      var th = document.createElement('th');
+      th.textContent = title;
+      headRow.appendChild(th);
+    });
+    table.appendChild(head);
+    var body = document.createElement('tbody');
+    table.appendChild(body);
+    rows.forEach(function (values) {
+      var row = body.insertRow();
+      values.forEach(function (value) {
+        var cell = row.insertCell();
+        if (value && value.spark) {
+          var spark = document.createElement('span');
+          spark.className = 'spark';
+          var biggest = Math.max.apply(null, value.spark.concat([value.tolerance * 2]));
+          value.spark.forEach(function (error) {
+            var bar = document.createElement('i');
+            bar.style.height = Math.max(2, Math.round(14 * error / biggest)) + 'px';
+            bar.className = error > value.tolerance ? 'out' : '';
+            bar.title = error.toFixed(2) + ' in';
+            spark.appendChild(bar);
+          });
+          cell.appendChild(spark);
+        } else if (value && typeof value === 'object') {
+          cell.textContent = value.text;
+          cell.className = value.className || '';
+        } else {
+          cell.textContent = value;
+        }
+      });
+    });
+  }
+
+  function wireTests() {
+    $('testsOpMode').addEventListener('change', function () {
+      tests.opMode = $('testsOpMode').value;
+      renderTests();
+    });
+    $('precisionClear').addEventListener('click', function () {
+      if (!window.confirm('Clear the precision report (every point and its history)?')) {
+        return;
+      }
+      api('/api/precision/clear', {}).then(loadTests).catch(function (error) { toast(error.message, true); });
+    });
+    // The judges summary opens as its own printable page.
+    $('judgesSummary').addEventListener('click', function () {
+      var opened = window.open('/summary', '_blank');
+      if (!opened) {
+        window.location.href = '/summary';
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ battery book (Hardware tab)
+
+  function renderBatteries(data) {
+    var select = $('batteryInRobot');
+    if (document.activeElement !== select) {
+      select.innerHTML = '';
+      var none = document.createElement('option');
+      none.value = '0';
+      none.textContent = 'not chosen';
+      select.appendChild(none);
+      data.batteries.forEach(function (battery) {
+        var option = document.createElement('option');
+        option.value = String(battery.number);
+        option.textContent = 'Battery ' + battery.number;
+        select.appendChild(option);
+      });
+      select.value = String(data.inRobot || 0);
+    }
+    var live = $('batteryLive');
+    if (data.running && data.running.battery > 0) {
+      live.textContent = 'Running ' + data.running.opMode + ' on battery ' + data.running.battery + ': started at ' +
+        (data.running.start == null ? '-' : data.running.start.toFixed(2)) + ' V, lowest so far ' +
+        (data.running.min == null ? '-' : data.running.min.toFixed(2)) + ' V.';
+    } else {
+      live.textContent = data.inRobot ? '' : 'Choose the battery in the robot so its runs are kept.';
+    }
+    var table = $('batteryTable');
+    table.innerHTML = '';
+    var head = document.createElement('thead');
+    var headRow = head.insertRow();
+    ['#', 'Runs', 'Start', 'Lowest', 'Drop', 'End', 'Last used', 'Status', ''].forEach(function (title) {
+      var th = document.createElement('th');
+      th.textContent = title;
+      headRow.appendChild(th);
+    });
+    table.appendChild(head);
+    var body = document.createElement('tbody');
+    table.appendChild(body);
+    data.batteries.forEach(function (battery) {
+      var row = body.insertRow();
+      row.className = battery.inRobot ? 'battery-in' : '';
+      var volts = function (value) { return typeof value === 'number' ? value.toFixed(2) + ' V' : '-'; };
+      row.insertCell().textContent = (battery.inRobot ? '\u25b6 ' : '') + battery.number;
+      row.insertCell().textContent = String(battery.runs);
+      row.insertCell().textContent = volts(battery.start);
+      row.insertCell().textContent = volts(battery.min);
+      row.insertCell().textContent = typeof battery.drop === 'number' ? battery.drop.toFixed(2) + ' V' : '-';
+      row.insertCell().textContent = volts(battery.end);
+      row.insertCell().textContent = battery.lastUsed ? whenText(battery.lastUsed) : '-';
+      var status = row.insertCell();
+      status.className = 'battery-' + battery.status;
+      status.textContent = battery.status === 'OK' ? 'ready' : battery.status === 'CHARGE' ? 'charge' :
+        battery.status === 'WEAK' ? 'check' : 'new';
+      status.title = battery.advice || '';
+      var actions = row.insertCell();
+      if (battery.runs > 0) {
+        var forget = document.createElement('button');
+        forget.className = 'ghost small';
+        forget.textContent = 'Forget';
+        forget.title = 'Delete the runs of battery ' + battery.number + ' (a new battery got this number)';
+        forget.addEventListener('click', function () {
+          if (window.confirm('Forget every run of battery ' + battery.number + '?')) {
+            api('/api/batteries/forget', {number: battery.number}).then(renderBatteries).catch(function (error) { toast(error.message, true); });
+          }
+        });
+        actions.appendChild(forget);
+      }
+      row.title = battery.advice || '';
+    });
+  }
+
+  function wireBatteries() {
+    $('batteryInRobot').addEventListener('change', function () {
+      api('/api/batteries/select', {number: $('batteryInRobot').value}).then(function (data) {
+        toast(Number($('batteryInRobot').value) > 0 ? 'Battery ' + $('batteryInRobot').value + ' is in the robot' : 'No battery chosen');
+        renderBatteries(data);
+      }).catch(function (error) { toast(error.message, true); });
+    });
+  }
+
   var hardware = {brand: 'ALL', data: null, timer: null};
   var BRAND_NAMES = {ALL: 'All', GOBILDA: 'goBILDA', REV: 'REV', AXON: 'Axon'};
 
   function loadHardware() {
     clearTimeout(hardware.timer);
+    api('/api/batteries').then(renderBatteries).catch(function () { /* older robot: no battery book */ });
     api('/api/hardware').then(function (data) {
       hardware.data = data;
       renderHardware();
@@ -5154,6 +5650,9 @@
     $('tabLogs').addEventListener('click', function () { showTab('logs'); });
     $('tabPractice').addEventListener('click', function () { showTab('practice'); });
     $('tabHardware').addEventListener('click', function () { showTab('hardware'); });
+    $('tabTests').addEventListener('click', function () { showTab('tests'); });
+    wireTests();
+    wireBatteries();
     $('search').addEventListener('input', filterRows);
     $('saveButton').addEventListener('click', function () {
       api('/api/save', {}).then(function (reply) {

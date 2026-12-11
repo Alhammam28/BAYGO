@@ -20,6 +20,9 @@ public class DriverControls {
     /** BAYMAX, the robot's healthcare companion: Ows, pain scale, low battery care. Dashboard: "Controls/baymax". */
     public final Baymax.Settings baymax = new Baymax.Settings();
 
+    /** Wheel slip and traction control (drive encoders against odometry). Dashboard: "Controls/slip". */
+    public final SlipDetector.Settings slip = new SlipDetector.Settings();
+
     /** Driver (gamepad1) buttons. A spot button on the same button wins over these. */
     @Tune(help = "gamepad1: the HIVE tipped (aim at the other CELL)")
     public GamepadButton hiveTippedButton = GamepadButton.X;

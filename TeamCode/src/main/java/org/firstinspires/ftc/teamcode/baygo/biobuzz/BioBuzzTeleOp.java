@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.baygo.biobuzz;
 
+import com.baymax.baygo.dashboard.BaygoDashboard;
 import com.baymax.baygo.Baygo;
 import com.baymax.baygo.baymax.Baymax;
 import com.baymax.baygo.robot.BaygoRobot;
@@ -56,6 +57,9 @@ public abstract class BioBuzzTeleOp extends OpMode {
 
     @Override
     public void init_loop() {
+        if (gamepad1.yWasPressed()) {
+            BaygoDashboard.nextBattery();   // battery book: which numbered battery is in
+        }
         robot.update();
         telemetry.addLine(Baygo.banner());
         if (continuedFromAuto) {

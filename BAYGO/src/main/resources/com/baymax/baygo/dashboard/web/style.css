@@ -492,7 +492,17 @@ details.group[open] > summary::before { transform: rotate(90deg); }
 .action-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .action-group { min-width: 64px; font-weight: 700; color: var(--text-2); }
 
-.hardware { height: calc(100vh - 56px); display: grid; gap: 12px; padding: 12px; grid-template-columns: minmax(320px, 430px) minmax(0, 1fr); }
+.hardware { height: calc(100vh - 56px); display: grid; gap: 12px; padding: 12px; grid-template-columns: minmax(320px, 430px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr); }
+.hw-batteries { grid-column: 1; grid-row: 1; max-height: 42vh; overflow: auto; }
+.hw-robot { grid-column: 1; grid-row: 2; }
+.hw-catalog { grid-column: 2; grid-row: 1 / span 2; }
+#batteryInRobot { background: var(--input); border: 1px solid var(--line-2); border-radius: 7px; padding: 3px 6px; font-size: 12px; }
+.hw-table td.battery-OK { color: var(--ok); font-weight: 700; }
+.hw-table td.battery-CHARGE { color: var(--warn); font-weight: 700; }
+.hw-table td.battery-WEAK { color: var(--bad); font-weight: 700; }
+.hw-table td.battery-NEW { color: var(--muted); }
+.hw-table tr.battery-in td { background: rgba(242, 194, 48, 0.07); }
 .hw-robot, .hw-catalog { min-height: 0; }
 .hw-parts { display: flex; flex-direction: column; gap: 10px; overflow: auto; min-height: 0; }
 .hw-part { border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); padding: 9px 11px; display: flex; flex-direction: column; gap: 4px; }
@@ -857,3 +867,40 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 1150px) {
   .hardware { height: auto; grid-template-columns: 1fr; }
 }
+
+/* Tests tab: the test log and the precision report. */
+.tests { height: calc(100vh - 56px); display: grid; gap: 12px; padding: 12px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.tests-log, .tests-precision { min-height: 0; display: flex; flex-direction: column; }
+.tests-precision { overflow: auto; }
+.tests-scroll { overflow: auto; min-height: 0; flex: 1; }
+.tests-table td { vertical-align: top; }
+.tests-table tr.best td { background: rgba(242, 194, 48, 0.07); }
+.tests-table tr.best td:first-child { color: var(--chip); font-weight: 700; }
+.tests-table td.tests-actions { white-space: nowrap; color: inherit; }
+.tests-table td.tests-actions button { margin-inline-end: 4px; }
+.tests-change { display: block; color: var(--text-2); font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+.tests-details td { background: var(--panel-2); white-space: normal; }
+.tests-details table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin: 4px 0; }
+.tests-details th, .tests-details td td { padding: 2px 6px; text-align: start; }
+.tests-running { border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; font-size: 12px; }
+.tests-running b { color: var(--ok); }
+.cell-ok { color: var(--ok); font-weight: 700; }
+.cell-bad { color: var(--bad); font-weight: 700; }
+.spark { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; vertical-align: middle; }
+.spark i { display: inline-block; width: 6px; border-radius: 1px; background: var(--ok); }
+.spark i.out { background: var(--bad); }
+#testsOpMode { background: var(--input); border: 1px solid var(--line-2); border-radius: 7px; padding: 3px 6px; font-size: 12px; }
+
+/* Practice: driver challenges and their leaderboards */
+.field-row input[type="text"] { background: var(--input); border: 1px solid var(--line-2); border-radius: 7px; padding: 5px 8px; width: 170px; color: var(--text); font: inherit; outline: none; }
+.field-row input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(209, 36, 42, 0.28); }
+.pr-help { min-height: 1.3em; line-height: 1.4; }
+.pr-board { margin: 12px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.pr-board-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.pr-board-title { color: var(--accent-text); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+.pr-board-table td.place { width: 2.4em; color: var(--muted); font-family: var(--mono); }
+.pr-board-table td.result { font-family: var(--mono); text-align: end; white-space: nowrap; }
+.pr-board-table td.when { color: var(--muted); white-space: nowrap; text-align: end; }
+.pr-board-table tr.first td { color: var(--chip); font-weight: 700; }
+.pr-board-table tr.latest td { background: rgba(209, 36, 42, 0.16); }
+.hud-tile.challenge b { color: var(--chip); }

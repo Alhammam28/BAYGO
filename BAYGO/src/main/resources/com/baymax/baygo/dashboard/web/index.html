@@ -23,6 +23,7 @@
     <button id="tabPlanner" class="tab">Auto Planner</button>
     <button id="tabPaths" class="tab hidden">Visualizer</button>
     <button id="tabLogs" class="tab">Logs</button>
+    <button id="tabTests" class="tab">Tests</button>
     <button id="tabPractice" class="tab hidden">Practice</button>
     <button id="tabHardware" class="tab">Hardware</button>
   </nav>
@@ -290,11 +291,19 @@
       <label class="field-row">Alliance <select id="prAlliance"><option>RED</option><option>BLUE</option></select></label>
       <label class="field-row" title="Off: the field looks like every other tab and the sticks follow the screen (up = up). On: the field turns so your alliance wall is at the bottom and the sticks drive like at the driver station.">Driver's view <input type="checkbox" id="prDriverView"></label>
       <label class="field-row" title="A robot of the other alliance drives at you, pushes for 3 s, backs off and comes again. Practice holding your spot with the spot lock (A / B / R3).">Defense robot <input type="checkbox" id="prDefense"></label>
+      <label class="field-row" title="A timed drill with fixed conditions (time, balls at the start, defense robot), so every result can go on its leaderboard">Challenge <select id="prChallenge"><option value="FREE">Free practice</option></select></label>
+      <label class="field-row" title="Your name on the leaderboard">Driver <input type="text" id="prDriver" maxlength="20" placeholder="your name" spellcheck="false" autocomplete="off"></label>
+      <div id="prChallengeHelp" class="hint pr-help"></div>
       <div class="actions">
         <button id="prStart" class="primary">Start a 2:00 TeleOp</button>
         <button id="prStop" class="ghost">Stop</button>
       </div>
       <div id="prPad" class="pad-status">No gamepad yet: plug one into this laptop and press a button, or use the keyboard.</div>
+    </div>
+    <div id="prBoardBox" class="pr-board hidden">
+      <div class="pr-board-head"><span id="prBoardTitle" class="pr-board-title">Leaderboard</span><button id="prBoardClear" class="ghost small" type="button">Clear</button></div>
+      <table id="prBoard" class="hw-table pr-board-table"></table>
+      <div id="prBoardEmpty" class="empty hidden">No results yet: be the first on the board.</div>
     </div>
     <div class="keys">
       <div class="keys-title">Gamepad (same as gamepad1 + shooter)</div>
@@ -336,7 +345,43 @@
   </section>
 </main>
 
+<main id="testsView" class="tests hidden">
+  <section class="panel tests-log">
+    <div class="panel-head">
+      <h2>Test log</h2>
+      <select id="testsOpMode" title="Only the tests of one OpMode"></select>
+      <span class="hint push-right">every run with paths gets a number, like test 84</span>
+      <button id="judgesSummary" class="ghost small" type="button" title="A printable one-page summary of the robot software for judges and the engineering portfolio: features, safety, hardware, tests, precision, batteries and practice">Summary for judges</button>
+    </div>
+    <div id="testsRunning" class="tests-running hidden"></div>
+    <div class="tests-scroll"><table id="testsTable" class="hw-table tests-table"></table></div>
+    <div id="testsEmpty" class="empty hidden">No tests yet. Run an auto, or any OpMode that follows paths: each run becomes test 1, 2, 3... with the Tuning values you changed since the test before and how close every path ended. The best test of each OpMode gets a star; Restore puts its values back.</div>
+  </section>
+  <section class="panel tests-precision">
+    <div class="panel-head">
+      <h2>Precision</h2>
+      <span id="precisionTolerance" class="hint"></span>
+      <button id="precisionClear" class="ghost small push-right" type="button">Clear</button>
+    </div>
+    <div id="precisionRunTitle" class="hw-title"></div>
+    <table id="precisionRun" class="hw-table"></table>
+    <div class="hw-title">Every point, run after run</div>
+    <table id="precisionPoints" class="hw-table"></table>
+    <div id="precisionEmpty" class="empty hidden">After every run: how far from each point the robot stopped (pickups, the shooting spot, PARK), green inside the tolerance and red outside it. Name your chains with PathBuilder.name("first shot") so each point keeps its history. The tolerance is in Tuning, group Precision.</div>
+  </section>
+</main>
+
 <main id="hardwareView" class="hardware hidden">
+  <section class="panel hw-batteries">
+    <div class="panel-head">
+      <h2>Batteries</h2>
+      <span class="hint push-right">in the robot now</span>
+      <select id="batteryInRobot" title="The numbered battery in the robot (also gamepad1 Y in INIT)"></select>
+    </div>
+    <div id="batteryLive" class="hint"></div>
+    <table id="batteryTable" class="hw-table"></table>
+    <div class="hint">Number every battery with a label. Each run keeps its start voltage, the lowest it fell to and the end: charge the yellow ones, check the red ones (they drop more than they used to, or than your best battery).</div>
+  </section>
   <section class="panel hw-robot">
     <div class="panel-head"><h2>On this robot</h2><span class="hint push-right">motors, gearboxes and servos in the config (live)</span></div>
     <div id="hwParts" class="hw-parts"></div>

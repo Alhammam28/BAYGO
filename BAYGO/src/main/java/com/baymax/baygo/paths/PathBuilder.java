@@ -22,6 +22,7 @@ public class PathBuilder {
     private final List<Path> paths = new ArrayList<>();
     private final List<PathCallback> callbacks = new ArrayList<>();
     private Pose lastPose;
+    private String name = "";
 
     public PathBuilder(Pose start) {
         lastPose = start;
@@ -129,8 +130,14 @@ public class PathBuilder {
         return this;
     }
 
+    /** Names the chain (for example "first shot") for the dashboard's test log and precision report. */
+    public PathBuilder name(String chainName) {
+        name = chainName == null ? "" : chainName;
+        return this;
+    }
+
     public PathChain build() {
-        return new PathChain(paths, callbacks);
+        return new PathChain(paths, callbacks).named(name);
     }
 
     private PathBuilder add(Path path) {

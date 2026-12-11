@@ -66,6 +66,7 @@ public final class PracticeSession {
     private final ButtonEdges edges = new ButtonEdges();
     private final DriverControls controls;
     private DefenseBot defense;
+    private PracticeChallenge challenge = new PracticeChallenge(PracticeChallenge.Kind.FREE);
     private boolean flywheelTap;
     private double worstPushedOff;
 
@@ -151,13 +152,35 @@ public final class PracticeSession {
         System.arraycopy(newButtons, 0, buttons, 0, Math.min(buttons.length, newButtons.length));
     }
 
+    /**
+     * A driver challenge with fixed conditions: its own time limit, balls at the start and the
+     * defense robot on or off. Call before the first step. FREE is the normal 2:00 TeleOp.
+     */
+    public synchronized void setChallenge(PracticeChallenge.Kind kind) {
+        challenge = new PracticeChallenge(kind);
+        loaded = challenge.getKind().startBalls;
+        if (challenge.getKind() != PracticeChallenge.Kind.FREE) {
+            setDefense(challenge.getKind().defense);
+            message = challenge.getKind().label + ": go!";
+        }
+    }
+
+    public synchronized PracticeChallenge getChallenge() {
+        return challenge;
+    }
+
     public synchronized boolean isFinished() {
-        return time >= TELEOP_SECONDS;
+        return challenge.isDone();
+    }
+
+    /** Seconds since the start. */
+    public synchronized double getTime() {
+        return time;
     }
 
     /** One step of the simulation, dt seconds. */
     public synchronized void step(double dt) {
-        boolean running = time < TELEOP_SECONDS;
+        boolean running = !challenge.isDone();
         DriverCommand command = new DriverCommand();
         if (running) {
             // The one laptop pad is gamepad1 and gamepad2, so spot buttons on either work.
@@ -241,7 +264,15 @@ public final class PracticeSession {
             }
         }
         robot.step(dt);
-        time += dt;
+        if (running) {
+            time += dt;
+            Pose velocityNow = robot.getVelocity();
+            challenge.update(time, dt, scored, baygo.getPose(), Math.hypot(velocityNow.x, velocityNow.y),
+                    baygo.parkSpot(), baygo.shootingSpot());
+            if (challenge.isDone()) {
+                message = challenge.summary();
+            }
+        }
         publish(status, target);
     }
 
@@ -273,7 +304,9 @@ public final class PracticeSession {
     }
 
     private void publish(ShotReadiness.Status status, double target) {
-        BaygoDashboard.put("practice/time", Math.max(0, TELEOP_SECONDS - time));
+        BaygoDashboard.put("practice/time", Math.max(0, challenge.getKind().seconds - time));
+        BaygoDashboard.put("practice/challenge", challenge.getKind().name());
+        BaygoDashboard.put("practice/progress", challenge.getProgress());
         BaygoDashboard.put("practice/loaded", loaded);
         BaygoDashboard.put("practice/scored", scored);
         BaygoDashboard.put("practice/tips", tips);
@@ -304,7 +337,9 @@ public final class PracticeSession {
     /** Numbers for the page's heads-up display. */
     public synchronized Map<String, Object> hud() {
         Map<String, Object> hud = new LinkedHashMap<>();
-        hud.put("time", Math.max(0, TELEOP_SECONDS - time));
+        hud.put("time", Math.max(0, challenge.getKind().seconds - time));
+        hud.put("challenge", challenge.getKind().name());
+        hud.put("progress", challenge.getProgress());
         hud.put("loaded", loaded);
         hud.put("shots", shots);
         hud.put("scored", scored);

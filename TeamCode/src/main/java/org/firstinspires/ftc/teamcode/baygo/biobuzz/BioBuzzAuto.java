@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.baygo.biobuzz;
 
+import com.baymax.baygo.dashboard.BaygoDashboard;
 import com.baymax.baygo.Baygo;
 import com.baymax.baygo.actions.Action;
 import com.baymax.baygo.actions.ActionRunner;
@@ -87,6 +88,9 @@ public class BioBuzzAuto extends LinearOpMode {
             }
             if (gamepad1.leftBumperWasPressed()) {
                 delaySeconds = Math.max(0, delaySeconds - 1);
+            }
+            if (gamepad1.yWasPressed()) {
+                BaygoDashboard.nextBattery();   // battery book: which numbered battery is in
             }
             if (placementChanged) {
                 robot = BaygoConfig.robotFor(follower, alliance);

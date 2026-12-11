@@ -195,6 +195,10 @@ final class DashboardServer {
                 case "/manifest.json":
                     sendResource(output, "manifest.json", "application/manifest+json");
                     return;
+                case "/summary":
+                    // A printable one-page software summary for judges and the portfolio.
+                    send(output, 200, "text/html; charset=utf-8", JudgesSummary.html(BaygoDashboard.getPractice()));
+                    return;
                 case "/api/state":
                     send(output, 200, "application/json; charset=utf-8", stateJson());
                     return;
@@ -411,6 +415,69 @@ final class DashboardServer {
                 send(output, 200, json, "{\"ok\":true,\"patient\":" + data.hasCare() + "}");
                 return true;
             }
+            if (get && path.equals("/api/tests")) {
+                send(output, 200, json, Json.toJson(BaygoDashboard.testLog().toMap()));
+                return true;
+            }
+            if (post && path.startsWith("/api/tests/")) {
+                Map<String, Object> reply = new LinkedHashMap<>();
+                try {
+                    String numberText = parameters.get("number");
+                    int number = numberText == null || numberText.isEmpty() ? -1 : Integer.parseInt(numberText.trim());
+                    switch (path) {
+                        case "/api/tests/restore":
+                            int moved = BaygoDashboard.testLog().restore(number);
+                            BaygoDashboard.log("test " + number + " restored: " + moved + " values changed (Save keeps them)");
+                            reply.put("moved", moved);
+                            break;
+                        case "/api/tests/note":
+                            BaygoDashboard.testLog().note(number, parameters.get("text"));
+                            break;
+                        case "/api/tests/clear":
+                            BaygoDashboard.testLog().clear();
+                            break;
+                        default:
+                            return false;
+                    }
+                } catch (IllegalArgumentException e) {
+                    sendError(output, 400, e.getMessage());
+                    return true;
+                }
+                reply.put("ok", true);
+                send(output, 200, json, Json.toJson(reply));
+                return true;
+            }
+            if (get && path.equals("/api/batteries")) {
+                send(output, 200, json, Json.toJson(BaygoDashboard.batteries().toMap()));
+                return true;
+            }
+            if (post && (path.equals("/api/batteries/select") || path.equals("/api/batteries/forget"))) {
+                int number;
+                try {
+                    number = Integer.parseInt(String.valueOf(parameters.get("number")).trim());
+                } catch (NumberFormatException e) {
+                    sendError(output, 400, "battery number needed");
+                    return true;
+                }
+                if (path.endsWith("select")) {
+                    BaygoDashboard.batteries().select(number);
+                    BaygoDashboard.log(number > 0 ? "battery " + number + " is in the robot" : "no battery chosen");
+                } else {
+                    BaygoDashboard.batteries().forget(number);
+                    BaygoDashboard.log("battery " + number + ": runs forgotten");
+                }
+                send(output, 200, json, Json.toJson(BaygoDashboard.batteries().toMap()));
+                return true;
+            }
+            if (get && path.equals("/api/precision")) {
+                send(output, 200, json, Json.toJson(BaygoDashboard.precision().toMap()));
+                return true;
+            }
+            if (post && path.equals("/api/precision/clear")) {
+                BaygoDashboard.precision().clear();
+                send(output, 200, json, "{\"ok\":true}");
+                return true;
+            }
             if (post && path.equals("/api/checklist/clear")) {
                 BaygoDashboard.clearChecklist();
                 send(output, 200, json, "{\"ok\":true}");
@@ -481,10 +548,20 @@ final class DashboardServer {
                     sendError(output, 404, "the practice simulator runs in the laptop app");
                     return true;
                 }
+                if (get && path.equals("/api/practice/challenges")) {
+                    send(output, 200, json, practice.challengesJson());
+                    return true;
+                }
+                if (post && path.equals("/api/practice/challenges/clear")) {
+                    BaygoDashboard.challenges().clear(parameters.get("challenge"));
+                    send(output, 200, json, practice.challengesJson());
+                    return true;
+                }
                 switch (path) {
                     case "/api/practice/start":
                         practice.setDriverView("true".equals(parameters.get("driverView")));
                         practice.setDefense("true".equals(parameters.get("defense")));
+                        practice.setChallenge(parameters.get("challenge"), parameters.get("driver"));
                         practice.start(parameters.get("alliance"));
                         break;
                     case "/api/practice/view":
@@ -502,7 +579,9 @@ final class DashboardServer {
                     default:
                         return false;
                 }
-                send(output, 200, json, "{\"ok\":true,\"running\":" + practice.isRunning() + "}");
+                boolean running = practice.isRunning();
+                send(output, 200, json, "{\"ok\":true,\"running\":" + running
+                        + (running ? "" : ",\"result\":" + Json.toJson(practice.lastResult())) + "}");
                 return true;
             }
             if (post && path.equals("/api/visualizer/route")) {

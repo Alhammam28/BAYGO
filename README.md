@@ -40,9 +40,10 @@ robot.addTelemetry(telemetry);
 | **PIDF for every mechanism** | Slides, arms, shooters, intakes, kickers and servos, up to 4 motors each, every motor's direction flippable from the dashboard |
 | **Motors, gearboxes and servos** | A catalog of goBILDA Yellow Jacket motors, REV HD Hex (UltraPlanetary and spur) and Core Hex motors, and goBILDA, REV and Axon servos: pick a model and BAYGO works out the ticks, top speed, starting kV and torque |
 | **Zero and travel limits** | **BAYGO 14**: turn the turret by hand to the far right and press a button, then to the far left and press again; the zero and the ends are saved on the robot |
-| **Auto-tuning** | Drivetrain, flywheel, turret, Spot Lock, mechanism kG / kV / PID, and motor direction checks |
-| **BAYGO Dashboard** | Every value tunable while the robot runs, in neat sections, graphs, the season map, Auto Planner, Visualizer, match recording and replay, and a Hardware tab |
-| **Laptop app** | The same dashboard without a robot, plus driver practice with a gamepad (and a defense robot that pushes you) |
+| **Auto-tuning** | **BAYGO 15** tunes the whole follower by itself (F, then heading, sideways and drive PIDF, then the lock, each until it stops improving), plus drivetrain, flywheel, turret, Spot Lock, mechanism kG / kV / PID, and motor direction checks |
+| **BAYGO Dashboard** | Every value tunable while the robot runs, in neat sections, graphs, the season map, Auto Planner, Visualizer, match recording and replay, a Hardware tab with the battery book, a Tests tab (numbered tests, restore the best values, precision at every point) and a printable summary for judges |
+| **Laptop app** | The same dashboard without a robot, plus driver practice with a gamepad (and a defense robot that pushes you), with timed challenges and leaderboards |
+| **Wheel slip** | Drive encoders against odometry: spinning wheels are reported and the power eased until they grip (traction control) |
 | **Safety** | An odometry glitch filter, motor protection when something jams, and pre-match checks (battery and faults) |
 | **BAYMAX mode** | Baymax watches over the robot: an **Ow!** for every jam or shove, a 0-10 pain scale with diagnosis and treatment, low battery care, a **KARATE** chip for defense (let go of the sticks and it plants itself), "look for a new angle" when a spot is blocked, and a fist bump when the auto finishes or it parks |
 
@@ -90,7 +91,7 @@ robot.addTelemetry(telemetry);
 2. Open the folder in **Android Studio** (Narwhal 3 Feature Drop or newer) and wait for the Gradle sync.
 3. The robot's settings are all in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/baygo/BaygoConfig.java`: motor names and directions, motor and servo models, and the PIDF.
 4. Connect the Control Hub, choose **TeamCode** and press **Run**.
-5. On the Driver Station, run the tuning OpModes in order, from **BAYGO 0 - Hardware Check** to **BAYGO 14 - Zero & Limits**.
+5. On the Driver Station, run the tuning OpModes in order, from **BAYGO 0 - Hardware Check** to **BAYGO 15 - Auto-Tune Follower**.
 6. The dashboard: join the robot's Wi-Fi and open **http://192.168.43.1:8099**.
 
 The full documentation is in [`BAYGO/README.md`](BAYGO/README.md).
@@ -125,7 +126,7 @@ The full documentation is in [`BAYGO/README.md`](BAYGO/README.md).
 gradlew :BAYGO:testDebugUnitTest
 ```
 
-153 simulation tests: paths, the autos, Spot Lock, the mechanisms, the motor and servo catalog, zero and limits, the dashboard, BAYMAX mode and failure cases. Status: alpha, tested in simulation, not yet run on a real robot.
+172 simulation tests: paths, the autos, Spot Lock, the mechanisms, the motor and servo catalog, zero and limits, the dashboard, BAYMAX mode, the follower auto-tune, wheel slip, practice challenges and failure cases. Status: alpha, tested in simulation, not yet run on a real robot.
 
 ## Credits
 

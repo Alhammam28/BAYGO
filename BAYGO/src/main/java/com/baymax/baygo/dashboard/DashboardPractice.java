@@ -21,4 +21,18 @@ public interface DashboardPractice {
     /** true: a defense robot comes and pushes (practice holding a spot). */
     default void setDefense(boolean on) {
     }
+
+    /** The next start runs this driver challenge (an id from {@link #challengesJson()}, FREE = none) for this driver. */
+    default void setChallenge(String challenge, String driver) {
+    }
+
+    /** The driver challenges and their leaderboards as JSON: {challenges: [{id, label, help, ..., board}]}. */
+    default String challengesJson() {
+        return "{\"challenges\":[]}";
+    }
+
+    /** How the last challenge ended ("Score 3: 7.4 s, 1st on the board"), "" when none ended yet. */
+    default String lastResult() {
+        return "";
+    }
 }

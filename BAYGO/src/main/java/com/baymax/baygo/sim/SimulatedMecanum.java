@@ -13,7 +13,8 @@ import com.baymax.baygo.localization.VelocityEstimator;
  * strafe. It is both drivetrain and localizer, like a robot with perfect odometry. Used by the
  * tests and by the dashboard's Auto Planner, so the planner runs the real BAYGO follower.
  */
-public class SimulatedMecanum implements Localizer, Drivetrain, com.baymax.baygo.drive.WheelPowered {
+public class SimulatedMecanum implements Localizer, Drivetrain, com.baymax.baygo.drive.WheelPowered,
+        com.baymax.baygo.drive.WheelSpeeds {
     public final SimClock clock = new SimClock();
 
     /** Forward speed at full power (in/s). */
@@ -43,6 +44,11 @@ public class SimulatedMecanum implements Localizer, Drivetrain, com.baymax.baygo
     public double fieldSize = 0;
     /** Half the robot's side (inches), for walls and obstacles. */
     public double robotHalfSize = 9;
+    /**
+     * The drive encoders read this many times the true wheel speed (1 = right). 1.4 is like a wrong
+     * wheel diameter in the settings: the slip detector has to learn it instead of calling it slip.
+     */
+    public double wheelSpeedError = 1;
     private final java.util.List<double[]> obstacles = new java.util.ArrayList<>();
 
     private double x;
@@ -52,17 +58,49 @@ public class SimulatedMecanum implements Localizer, Drivetrain, com.baymax.baygo
     private double leftSpeed;
     private double turnRate;
     private double[] wheelPowers = new double[4];
+    /**
+     * Wheel surface speeds (in/s). They follow the motor powers like the robot does, but walls,
+     * obstacles and pushes do not stop them: blocked wheels keep spinning on the mat, like real ones.
+     */
+    private final double[] wheelSpeeds = new double[4];
+    private double powerScale = 1;
     private final VelocityEstimator estimator = new VelocityEstimator(0.3);
     private Pose measuredVelocity = Pose.ZERO;
 
     @Override
     public void runFollower(Vector2d correction, Vector2d drive, double turn, double maxPower) {
-        wheelPowers = MecanumKinematics.followerPowers(correction, drive, turn, maxPower, strafeMultiplier);
+        wheelPowers = scaled(MecanumKinematics.followerPowers(correction, drive, turn, maxPower, strafeMultiplier));
     }
 
     @Override
     public void runTeleOp(Vector2d translation, double turn, double maxPower) {
-        wheelPowers = MecanumKinematics.teleOpPowers(translation, turn, maxPower, strafeMultiplier);
+        wheelPowers = scaled(MecanumKinematics.teleOpPowers(translation, turn, maxPower, strafeMultiplier));
+    }
+
+    private double[] scaled(double[] powers) {
+        for (int i = 0; i < powers.length; i++) {
+            powers[i] *= powerScale;
+        }
+        return powers;
+    }
+
+    @Override
+    public double[] getWheelSpeeds() {
+        double[] speeds = new double[4];
+        for (int i = 0; i < 4; i++) {
+            speeds[i] = wheelSpeeds[i] * wheelSpeedError;
+        }
+        return speeds;
+    }
+
+    @Override
+    public void setPowerScale(double scale) {
+        powerScale = Double.isNaN(scale) ? 1 : MathUtil.clamp(scale, 0, 1);
+    }
+
+    @Override
+    public double getPowerScale() {
+        return powerScale;
     }
 
     @Override
@@ -119,6 +157,9 @@ public class SimulatedMecanum implements Localizer, Drivetrain, com.baymax.baygo
         double[] clamped = new double[4];
         for (int i = 0; i < 4; i++) {
             clamped[i] = MathUtil.clamp(wheelPowers[i], -1, 1) * (wiredBackwards[i] ? -1 : 1);
+        }
+        for (int i = 0; i < 4; i++) {
+            wheelSpeeds[i] = approach(wheelSpeeds[i], clamped[i] * topSpeed, dt, friction);
         }
         double[] effort = MecanumKinematics.robotEffort(clamped);
         Vector2d push = externalPush.rotate(-heading);

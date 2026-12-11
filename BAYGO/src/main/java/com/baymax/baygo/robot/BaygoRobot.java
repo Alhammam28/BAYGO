@@ -8,6 +8,7 @@ import com.baymax.baygo.dashboard.BaygoDashboard;
 import com.baymax.baygo.dashboard.FieldShape;
 import com.baymax.baygo.drive.Drivetrain;
 import com.baymax.baygo.drive.MecanumDrivetrain;
+import com.baymax.baygo.drive.WheelSpeeds;
 import com.baymax.baygo.follower.Follower;
 import com.baymax.baygo.geometry.MathUtil;
 import com.baymax.baygo.geometry.Pose;
@@ -86,6 +87,8 @@ public class BaygoRobot {
     private boolean slow;
     private TargetSelector.Mode appliedTargetMode;
     private final Baymax baymax;
+    /** Wheel slip: drive encoders against odometry, with traction control (Controls/slip). */
+    private final SlipDetector slipDetector;
     private CareChip chip = CareChip.HEALTHCARE;
     /** KARATE stance: the spot lock holds the robot where the driver let go of the sticks. */
     private boolean stance;
@@ -124,6 +127,7 @@ public class BaygoRobot {
         applyControls();
         aiming.update(follower.getPose(), Pose.ZERO);
         baymax = new Baymax(follower.getClock(), controls.baymax);
+        slipDetector = new SlipDetector(controls.slip);
         setUpBaymax();
     }
 
@@ -159,6 +163,13 @@ public class BaygoRobot {
                 return follower.isPoseLost();
             }
         }, "lost: motors stopped", "Check the Pinpoint cable / ESD, then restart the OpMode");
+        baymax.watchCount("Wheels", new Baymax.Counter() {
+            @Override
+            public int count() {
+                return slipDetector.getEpisodes();
+            }
+        }, "slipping: the wheels spin faster than the robot moves",
+                "Pushing a robot or a wall? Drive around it. Slipping in free driving: check that the odometry pods touch the mat");
     }
 
     /** What BAYMAX finds wrong with the robot itself (mechanisms are added by the OpMode). */
@@ -257,6 +268,7 @@ public class BaygoRobot {
     /** Reads the sensors, runs the follower, picks the CELL for this half and recomputes the shot. Call once per loop. */
     public void update() {
         follower.update();
+        watchWheels();
         applyControls();
         spotLock.update();
         aiming.update(follower.getPose(), follower.getVelocity());
@@ -264,6 +276,18 @@ public class BaygoRobot {
         baymax.setChip(chip.name(), stance);
         baymax.update();
         showOnDashboard();
+    }
+
+    /** Wheel slip: compares the drive encoders with the odometry and eases the power while the wheels spin. */
+    private void watchWheels() {
+        Drivetrain drivetrain = follower.getDrivetrain();
+        if (!(drivetrain instanceof WheelSpeeds)) {
+            return;
+        }
+        WheelSpeeds wheels = (WheelSpeeds) drivetrain;
+        double[] speeds = controls.slip.enabled ? wheels.getWheelSpeeds() : null;
+        slipDetector.update(speeds, follower.getVelocity(), follower.getPose().heading, follower.getClock().seconds());
+        wheels.setPowerScale(slipDetector.getPowerScale());
     }
 
     /** Ows from the spot lock: blocked on the way, or shoved off a locked spot. */
@@ -291,6 +315,7 @@ public class BaygoRobot {
             return;
         }
         BaygoDashboard.showFollower(follower);
+        BaygoDashboard.battery(batteryVolts());
         ShotSolution shot = aiming.getShot();
         boolean ready = aiming.isReady();
         BaygoDashboard.put("aim/cell", aiming.getTargetCell().name());
@@ -308,6 +333,11 @@ public class BaygoRobot {
         BaygoDashboard.put("drive/autoDriving", autoDriving);
         BaygoDashboard.put("drive/chip", chip.name());
         BaygoDashboard.put("drive/stance", stance);
+        if (follower.getDrivetrain() instanceof WheelSpeeds) {
+            BaygoDashboard.put("drive/grip", slipDetector.getStatus());
+            BaygoDashboard.put("drive/slip", slipDetector.getSlip());
+            BaygoDashboard.put("drive/powerScale", slipDetector.getPowerScale());
+        }
         showSpotLock();
 
         Vector2d pivot = BioBuzz.hivePivot(alliance);
@@ -737,9 +767,9 @@ public class BaygoRobot {
     public Pose spotPose(SpotLock.Slot slot) {
         switch (slot.spot) {
             case SHOOTING:
-                return hive.shootingPose(aiming.scoringCell(), controls.shotDistance, controls.shotSideways);
+                return shootingSpot();
             case PARK:
-                return BioBuzz.forAlliance(BioBuzz.SPOTS.park(), alliance);
+                return parkSpot();
             case WALL_FLOWER:
                 return BioBuzz.forAlliance(BioBuzz.SPOTS.wallFlowerPickup(), alliance);
             case FAR_FLOWER:
@@ -750,6 +780,16 @@ public class BaygoRobot {
                 Pose fixed = new Pose(slot.x, slot.y, slot.heading);
                 return slot.mirrorForBlue ? BioBuzz.forAlliance(fixed, alliance) : fixed;
         }
+    }
+
+    /** The shooting spot now: in front of the CELL worth scoring in (DriverControls.shotDistance, shotSideways). */
+    public Pose shootingSpot() {
+        return hive.shootingPose(aiming.scoringCell(), controls.shotDistance, controls.shotSideways);
+    }
+
+    /** The PARK spot of this alliance (partly inside the LOADING ZONE, BioBuzz.SPOTS). */
+    public Pose parkSpot() {
+        return BioBuzz.forAlliance(BioBuzz.SPOTS.park(), alliance);
     }
 
     /**
@@ -938,6 +978,11 @@ public class BaygoRobot {
         return baymax;
     }
 
+    /** Wheel slip and traction control (drive encoders against odometry). */
+    public SlipDetector getSlipDetector() {
+        return slipDetector;
+    }
+
     /** The chip in BAYMAX's slot: HEALTHCARE (normal driving) or KARATE (defense, stance). */
     public CareChip getChip() {
         return chip;
@@ -1007,11 +1052,19 @@ public class BaygoRobot {
         }
     }
 
-    /** "Battery 12.84 V" (with LOW under DriverControls.lowBattery); nothing in a simulation. */
+    /**
+     * "Battery 12.84 V" (with LOW under DriverControls.lowBattery), and with the dashboard on, which
+     * numbered battery is in (the battery book: gamepad1 Y picks the next one in BAYGO's OpModes).
+     * Nothing in a simulation.
+     */
     public void addBattery(Telemetry telemetry) {
         double volts = batteryVolts();
         if (!Double.isNaN(volts)) {
             telemetry.addData("Battery", "%.2f V%s", volts, volts < controls.lowBattery ? "  LOW - change it" : "");
+            if (BaygoDashboard.isRunning()) {
+                BaygoDashboard.battery(volts);
+                telemetry.addData("[Y] Battery number", BaygoDashboard.batteryInRobot());
+            }
         }
     }
 
@@ -1051,6 +1104,11 @@ public class BaygoRobot {
                 slow ? (controls.baymax.personality ? " | SLOW (" + Baymax.NOT_FAST + ")" : " | SLOW") : "",
                 aimChassis ? " | AIM" : "", snapActive ? " | SNAP" : "",
                 autoDriving ? " | AUTO-DRIVE" : "", spotLock.isActive() && !stance ? " | " + spotLock.getState() : "");
+        if (slipDetector.isSlipping() || slipDetector.getPowerScale() < 0.995) {
+            telemetry.addData("Wheels", "%s | power %.0f%%", slipDetector.isSlipping()
+                    ? String.format(Locale.US, "SLIPPING %.0f in/s", slipDetector.getSlip()) : "grip back",
+                    slipDetector.getPowerScale() * 100);
+        }
         telemetry.addData("Spot", spotLock.isActive() ? spotLock.describe() : spotButtonsHelp());
         for (String clash : buttonClashes()) {
             telemetry.addData("Button clash", clash);

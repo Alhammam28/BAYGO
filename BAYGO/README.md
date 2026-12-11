@@ -534,12 +534,34 @@ The whole interface is in English. The tabs:
 - When you let go of the turning stick, the robot brakes the turn and holds the heading (`turnBrake` in the Follower group; it works on the real robot too).
 - Shooting, pulling from the FLOWER, TIPs and a two-minute match, and every round is recorded in Logs.
 - **Defense robot** (optional): a defense robot that comes to push you, to practice holding.
+- **Challenges** with a leaderboard: choose one, type the driver's name and press Start. Each challenge has fixed conditions, so results from different drivers and days compare:
+
+| Challenge | Goal | Time | Winner |
+|---|---|---|---|
+| Score 3 | Score the 3 balls you start with | 60 s | fastest |
+| Load and score 3 | Start empty, load 3 at a FLOWER or your LOADING ZONE, score them | 90 s | fastest |
+| Park | Stop within 2 in of your PARK spot (where B goes) | 30 s | fastest |
+| Most in 60 s | Score as many balls as you can | 60 s | most balls |
+| Hold the spot | A defense robot pushes: stay within 3 in of the shooting spot | 30 s | most seconds |
+
+  Every board keeps its top 10 on the laptop (`%APPDATA%\BAYGO\challenges.json`); **Clear** empties one board.
 
 ![Practice](docs/baygo_practice.png)
 
 ### Hardware
 
 The robot's parts and the motor, gearbox and servo catalog: see [Motors, gearboxes and servos](#3-motors-gearboxes-and-servos).
+
+**Battery book:** number your batteries (a label on each) and choose the one in the robot on the Hardware tab or with **gamepad1 Y during INIT** (BIOBUZZ Auto and TeleOp). For every run it keeps the voltage at the start, the lowest under load and the voltage at the end, and says for each battery:
+
+- **OK** (ready), **CHARGE** (its last run ended under 12.6 V) or **WEAK** (it fell under 9 V, or it drops 0.7 V more than it used to or than your best battery: old cells or a loose connector);
+- the numbers are in the **Batteries** group and the runs in `batteries.json` next to the saved values.
+
+### Tests
+
+- **Test log:** every run that follows paths becomes a numbered test (test 1, 2, 3...) with the Tuning values changed since the test before, and how every path ended: the end error, the heading error, the time, and whether it settled, gave up or got stuck. The best test of each OpMode gets a star; **Restore** puts its values back (then Save on robot). Kept in `tests.json`.
+- **Precision:** after every autonomous run, how far from each point the robot stopped, green inside the tolerance and red outside it, and every point's history run after run. Name your chains to keep each point's history: `follower.pathBuilder()...name("first shot").build()`. The tolerance is in the **Precision** group. The tuning OpModes (`BAYGO n - ...`) are not counted.
+- **Summary for judges:** one printable page (`/summary`) with what the software does, its safety features, the robot's parts, the best tests, the precision, the batteries and the practice bests. Print it or save it as PDF for the engineering portfolio.
 
 ### In your code
 
@@ -592,9 +614,20 @@ All in the **BAYGO Tuning** group on the Driver Station:
 | **BAYGO 12 - Auto-Tune Lock** | The holding values for Spot Lock on your robot |
 | **BAYGO 13 - Mechanism Tuner** | Directions and PIDF for every mechanism (slide, turret, flywheel, intake, kicker) |
 | **BAYGO 14 - Zero & Limits** | Zero and travel limits set by hand and saved on the robot |
+| **BAYGO 15 - Auto-Tune Follower** | Tunes the whole follower by itself: F, then heading, sideways and drive PIDF, then the lock |
 | **BAYGO Self Test** (group BAYGO) | Before every match |
 
 - The auto-tuners (8, 9, 10, 12, 13) put their results on the dashboard as suggestions: Apply, then Save on robot.
+
+### BAYGO 15 - Auto-Tune Follower
+
+Hands off, one controller after the other:
+
+1. **F (friction):** pushes harder and harder until the robot just starts to move, and sets the feedforward of every controller from it.
+2. **Heading, translational (sideways), drive:** short test moves with a set of gains, then a little higher and a little lower P and D. It keeps a change only when the moves get clearly better (less error over time, less overshoot, less shaking, a faster finish for drive), and goes on until nothing helps any more; then the next controller starts with the best gains in place. A runaway move is stopped at once.
+3. **Lock:** the Spot Lock holding values (like BAYGO 12).
+
+How to run it: run **BAYGO 8** first, leave about 4 ft of clear floor in front of the robot and 1 ft on each side and behind (it always comes back), press START, then **A**. **B** stops at any time and keeps the best values so far; **Y** saves them on the robot. Every stage shows on the dashboard as a checklist card, and the stages and the size of the moves are in the **Auto-Tune** group. In simulation it took gains that were far off and made the moves 69 to 82 % better (less error over time), and it measured F within 10 % of the true friction.
 - The easiest way is to tune everything from the dashboard while you watch the graph, then **Copy Java**.
 - The flywheel has BAYGO control: feedforward (kV and kS) + PID, with battery voltage compensation. Tune kV first with kP = 0 until the two lines of the Flywheel graph come together, then raise kP.
 
@@ -605,6 +638,7 @@ All in the **BAYGO Tuning** group on the Driver Station:
 - **Odometry jump filter:** a Pinpoint reading that jumps an impossible distance in one loop (static or I2C noise) is ignored and the robot goes on from the last good reading. If the jump repeats for 3 loops in a row (the position really changed, like a reset), it is accepted. The count shows on the Driver Station and the dashboard (`problem/odometryJumpsIgnored`).
 - **StallGuard:** when the intake or the kicker jams (high current for a while), it backs up for a moment and goes on. The values are in **IntakeGuard** and **KickerGuard**.
 - **ShotCounter:** counts the balls from the flywheel's speed dips, without a sensor. The auto stops feeding as soon as every ball is out.
+- **Wheel slip and traction control:** the drive encoders say how fast the wheels turn, the odometry how fast the robot moves. When the wheels turn much faster than the robot moves (pushing a robot or a wall, a hard start), BAYMAX says Ow ("Wheels") and the drive power eases to 70 % until they grip again, then comes back. It learns how your wheels compare with the odometry while you drive freely (about half a second of straight driving), so a slightly wrong wheel size is not taken for slip. It needs the drive encoders plugged in and `Drive/motorModel` and `Drive/wheelDiameter` set. Settings: **Controls/slip**; values on the dashboard: `drive/grip`, `drive/slip`, `drive/powerScale`.
 
 ### Problems teams have with other libraries
 
@@ -661,13 +695,14 @@ Everything carries BAYMAX's identity from the brand kit of the team's website:
 gradlew :BAYGO:testDebugUnitTest
 ```
 
-153 simulation tests: paths, the autos, Spot Lock, the mechanisms, the motor and servo catalog, zero and limits, the dashboard and its web server, BAYMAX mode and failure cases. `EnglishOnlyTest` checks that the library, the dashboard, TeamCode and the docs are written in English.
+172 simulation tests: paths, the autos, Spot Lock, the mechanisms, the motor and servo catalog, zero and limits, the dashboard and its web server, BAYMAX mode, the follower auto-tune, wheel slip, the test log and the battery book, practice challenges and failure cases. `EnglishOnlyTest` checks that the library, the dashboard, TeamCode and the docs are written in English.
 
 ## 17. Status and known limits
 
 Alpha:
 
-- Tested in simulation (153 tests), and it builds on FTC SDK 12.0 (`TeamCode-debug.apk`).
+- Tested in simulation (172 tests), and it builds on FTC SDK 12.0 (`TeamCode-debug.apk`).
+- BAYGO 15 and the wheel slip detection are tested in simulation only: watch the first runs on the robot (B stops the auto-tune at any time, and `Controls/slip/enabled` switches the slip detection off).
 - Not yet run on a real robot. Start with **BAYGO Self Test** and **Hardware Check**.
 - The FLOWER and GARDEN pickup spots are estimates: adjust them to your intake.
 - The auto assumes every volley tips the HIVE.
@@ -691,6 +726,9 @@ Alpha:
 - **ServoMechanism:** servos in degrees with the model's whole travel, limits, smooth moves and two servos per joint.
 - **Dashboard:** Tuning sections, each group's own values first, readable model names, OpMode buttons on the page.
 - **English only:** the library, the dashboard, TeamCode and the docs are in English, checked by a test.
+- **BAYGO 15 - Auto-Tune Follower:** F, heading, translational and drive PIDF and the lock, tuned one after the other until each stops improving.
+- **Tests tab:** the test log (numbered tests, the values changed, restore the best) and the precision report (end error at every named point, run after run); `PathBuilder.name(...)`.
+- **Battery book** on the Hardware tab (gamepad1 Y in INIT picks the battery), **wheel slip detection with traction control**, **practice challenges with leaderboards**, and a printable **summary for judges** (`/summary`).
 
 ### 2.5
 - PIDF for everything: `PositionMechanism` and `VelocityMechanism` with up to 4 motors each and live direction flips; fine (two-stage) PIDF for the drivetrain; **BAYGO 13 - Mechanism Tuner** with direction checks and auto-tuning; motors switch off when they fight or stall.

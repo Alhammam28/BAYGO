@@ -29,6 +29,20 @@ public final class BaygoDashboard {
 
     private static final TuningRegistry TUNING = new TuningRegistry();
     private static final DashboardData DATA = new DashboardData();
+    /** Every run with paths becomes a numbered test (Tests tab). */
+    private static final TestLog TESTS = new TestLog(TUNING);
+    /** How far from each point the robot stopped, run after run (Tests tab). */
+    private static final PrecisionReport PRECISION = new PrecisionReport();
+    /** What counts as on target in the precision report (Tuning group "Precision"). */
+    public static final PrecisionReport.Settings PRECISION_SETTINGS = PRECISION.settings;
+    /** Every battery's runs: start voltage, how far it drops, which one needs a charge (Hardware tab). */
+    private static final BatteryBook BATTERIES = new BatteryBook();
+    /** Tuning group "Batteries". */
+    public static final BatteryBook.Settings BATTERY_SETTINGS = BATTERIES.settings;
+    /** The Practice tab's driver challenge leaderboards (laptop). */
+    private static final Leaderboard CHALLENGES = new Leaderboard();
+    private static Follower seenFollower;
+    private static int seenResults;
     private static DashboardServer server;
     private static volatile boolean active;
     private static volatile DashboardPlanner planner;
@@ -66,6 +80,9 @@ public final class BaygoDashboard {
         try {
             server = new DashboardServer(port, localOnly, TUNING, DATA);
             active = true;
+            TUNING.addObject("Precision", "BaygoDashboard.PRECISION_SETTINGS", PRECISION_SETTINGS);
+            TUNING.addObject("Batteries", "BaygoDashboard.BATTERY_SETTINGS", BATTERY_SETTINGS);
+            useStorageFolder();
             log("BAYGO Dashboard started on port " + server.getPort());
             return true;
         } catch (IOException e) {
@@ -379,6 +396,76 @@ public final class BaygoDashboard {
         DATA.field(name, shapes);
     }
 
+    /** Paths that ended since the last call go to the test log and the precision report. */
+    private static synchronized void takeResults(Follower follower) {
+        if (follower != seenFollower) {
+            seenFollower = follower;
+            seenResults = 0;
+        }
+        int count = follower.getPathResultCount();
+        if (count <= seenResults) {
+            return;
+        }
+        List<com.baymax.baygo.follower.PathResult> results = follower.getPathResults();
+        int fresh = Math.min(count - seenResults, results.size());
+        for (com.baymax.baygo.follower.PathResult result : results.subList(results.size() - fresh, results.size())) {
+            TESTS.record(result);
+            PRECISION.record(result);
+        }
+        seenResults = count;
+    }
+
+    /** tests.json, precision.json and batteries.json live next to the saved Tuning values. */
+    private static void useStorageFolder() {
+        java.io.File folder = TUNING.getStorage() == null ? null : TUNING.getStorage().getParentFile();
+        if (folder != null) {
+            TESTS.setFile(new java.io.File(folder, "tests.json"));
+            PRECISION.setFile(new java.io.File(folder, "precision.json"));
+            BATTERIES.setFile(new java.io.File(folder, "batteries.json"));
+            CHALLENGES.setFile(new java.io.File(folder, "challenges.json"));
+        }
+    }
+
+    /** A battery voltage reading for the battery book (BaygoRobot sends one every loop). */
+    public static void battery(double volts) {
+        if (active) {
+            BATTERIES.sample(volts);
+        }
+    }
+
+    /** INIT, gamepad Y: the next battery number is in the robot now. Returns it. */
+    public static int nextBattery() {
+        useStorageFolder();
+        return BATTERIES.next();
+    }
+
+    /** "#3: ready (13.10 V at the end of its last run)" for telemetry. */
+    public static String batteryInRobot() {
+        useStorageFolder();
+        return BATTERIES.describeInRobot();
+    }
+
+    /** The battery book (Hardware tab). */
+    public static BatteryBook batteries() {
+        return BATTERIES;
+    }
+
+    /** The test log (Tests tab). */
+    public static TestLog testLog() {
+        return TESTS;
+    }
+
+    /** The precision report (Tests tab). */
+    public static PrecisionReport precision() {
+        return PRECISION;
+    }
+
+    /** The driver challenge leaderboards (Practice tab, kept in challenges.json on the laptop). */
+    public static Leaderboard challenges() {
+        useStorageFolder();
+        return CHALLENGES;
+    }
+
     /** Called by {@link OpModeWatcher}: shows the OpMode and clears old values when it stops. */
     public static void opModeChanged(String name, String state) {
         if (name == null || name.isEmpty()) {
@@ -404,9 +491,16 @@ public final class BaygoDashboard {
                 MatchRecorder.setFolder(new java.io.File(TUNING.getStorage().getParentFile(), "logs"));
             }
             MatchRecorder.start(DATA, name);
+            useStorageFolder();
+            TESTS.startRun(name);
+            PRECISION.startRun(name, TESTS.currentNumber());
+            BATTERIES.startRun(name);
         } else if (!state.equals("INIT")) {
             MatchRecorder.stop();
             clearActions();
+            TESTS.endRun();
+            PRECISION.endRun();
+            BATTERIES.endRun();
         }
     }
 
@@ -417,6 +511,7 @@ public final class BaygoDashboard {
         if (!active) {
             return;
         }
+        takeResults(follower);
         Pose pose = follower.getPose();
         Pose velocity = follower.getVelocity();
         DATA.put("robot/x", pose.x);
