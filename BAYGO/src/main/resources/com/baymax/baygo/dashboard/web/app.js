@@ -5059,11 +5059,6 @@
     });
     $('bmScan').addEventListener('click', requestBaymaxScan);
     $('bmSatisfied').addEventListener('click', baymaxSatisfied);
-    $('bmFist').addEventListener('click', function () {
-      baymax.says = BAYMAX_SAYS.fist;
-      renderBaymaxPanel();
-      fistBump();
-    });
     $('bmSound').addEventListener('change', function () {
       baymax.sound = $('bmSound').checked;
       localStorage.setItem('baygo.sound', baymax.sound ? 'on' : 'off');

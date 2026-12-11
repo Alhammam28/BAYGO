@@ -437,7 +437,7 @@ FistBump.play(gamepad1, gamepad2);                             // Ba-la-la-la-la
 **On the dashboard:**
 
 - Baymax's face in the top bar: asleep when the connection is lost, blinking when connected, in pain with every Ow, sleepy eyes when the battery is low, and the red armor with KARATE. Next to it: the pain number and the chip color.
-- Click it to open the BAYMAX panel: the pain scale, the diagnosis and treatment, the Ows, and the **Scan**, **I am satisfied with my care** and **Fist bump** buttons.
+- Click it to open the BAYMAX panel: the pain scale, the diagnosis and treatment, the Ows, and the **Scan** and **I am satisfied with my care** buttons.
 - The robot on the field has Baymax's face (looking where it goes), with a red armor ring in KARATE.
 - Practice: **L3** or **K** switches the chip, with a chip tile and a pain tile, and the laptop gamepad rumbles like the robot's (when the browser supports it).
 - Secrets: type **ow**, **mochi** or **tadashi** anywhere on the dashboard, or click Baymax's face 5 times in a row.
