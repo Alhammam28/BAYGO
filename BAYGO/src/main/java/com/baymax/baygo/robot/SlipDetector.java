@@ -27,7 +27,7 @@ import java.util.Locale;
 public class SlipDetector {
     /** Settings. Dashboard: "Controls/slip". */
     public static class Settings {
-        @Tune(help = "Watch the wheels for slip (needs the drive encoders plugged in and Drive/motorModel, Drive/wheelDiameter)")
+        @Tune(help = "Watch the wheels for slip (needs the drive encoders plugged in, Drive/motorModel, Drive/wheelDiameter and bulk reads)")
         public boolean enabled = true;
         @Tune(help = "Traction control: ease the drive power while the wheels slip, so they grip again")
         public boolean easePower = true;
@@ -128,7 +128,7 @@ public class SlipDetector {
         double dt = Double.isNaN(lastTime) ? 0 : MathUtil.clamp(time - lastTime, 0, 0.1);
         lastTime = time;
         if (!settings.enabled || wheels == null || wheels.length < 4 || fieldVelocity == null) {
-            idle(settings.enabled ? "no wheel speeds: set Drive/motorModel and Drive/wheelDiameter" : "off");
+            idle(settings.enabled ? "no wheel speeds: needs Drive/motorModel, Drive/wheelDiameter and bulk reads" : "off");
             return;
         }
         double forwardWheels = (wheels[0] + wheels[1] + wheels[2] + wheels[3]) / 4;
@@ -207,6 +207,19 @@ public class SlipDetector {
         } else {
             status = "grip OK";
         }
+    }
+
+    /**
+     * The robot is holding a spot (spot lock or the KARATE stance): pushing back against a
+     * defender is the lock's job, so no slip is counted and full power stays. Call instead of
+     * {@link #update} while holding.
+     */
+    public void pause(String why, double time) {
+        lastTime = time;
+        if (slipping) {
+            lastSlipEnd = time;
+        }
+        idle(why);
     }
 
     private void idle(String why) {

@@ -7,7 +7,7 @@ package com.baymax.baygo;
  * <p>Units everywhere: inches, radians (counter-clockwise positive) and seconds.
  */
 public final class Baygo {
-    public static final String VERSION = "2.6.0-alpha1";
+    public static final String VERSION = "2.6.0-alpha2";
     public static final String TEAM_NAME = "BAYMAX Robotics Team";
     public static final int TEAM_NUMBER = 38501;
     public static final String WEBSITE = "baymaxftc.com";
@@ -15,7 +15,7 @@ public final class Baygo {
     private Baygo() {
     }
 
-    /** One line for the Driver Station: "BAYMAX Robotics Team · FTC #38501 · BAYGO 2.6.0-alpha1". */
+    /** One line for the Driver Station: "BAYMAX Robotics Team · FTC #38501 · BAYGO 2.6.0-alpha2". */
     public static String banner() {
         return TEAM_NAME + " \u00b7 FTC #" + TEAM_NUMBER + " \u00b7 BAYGO " + VERSION;
     }

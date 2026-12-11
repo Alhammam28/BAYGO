@@ -62,7 +62,7 @@ robot.addTelemetry(telemetry);
   </tr>
   <tr>
     <td align="center">Visualizer</td>
-    <td align="center">Driver practice</td>
+    <td align="center">Driver practice: timed challenges and leaderboards</td>
   </tr>
   <tr>
     <td><img src="BAYGO/docs/baygo_hardware.png" alt="Hardware tab"></td>
@@ -79,6 +79,12 @@ robot.addTelemetry(telemetry);
   <tr>
     <td align="center">The BAYMAX panel: pain scale and diagnosis</td>
     <td align="center">The KARATE chip: the robot holds while the defense pushes</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="BAYGO/docs/baygo_tests.png" alt="Tests tab"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">Tests tab: every run numbered with the values changed since the one before, and how close the robot stopped at every point</td>
   </tr>
 </table>
 

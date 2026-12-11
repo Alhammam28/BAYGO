@@ -374,11 +374,25 @@ public class SpotLock {
                     newAngles++;
                 }
             }
-            follower.followPath(path != null ? path : pathTo(pose, target), powerLimit(), true);
+            PathChain chain = path != null ? path : pathTo(pose, target);
+            if (chain.getName().isEmpty()) {
+                // Named after the spot, so the test log and the precision report keep each spot apart.
+                chain.named(spotLabel());
+            }
+            follower.followPath(chain, powerLimit(), true);
         }
         commandId = follower.getCommandId();
         holding = null;
         state = State.GOING;
+    }
+
+    /** "PARK", "SHOOTING" or "spot 3" (a fixed or taught spot), "spot lock" without a button. */
+    private String spotLabel() {
+        if (activeSlot < 0) {
+            return "spot lock";
+        }
+        Spot spot = settings.slot(activeSlot).spot;
+        return spot == null || spot == Spot.FIXED || spot == Spot.HERE ? "spot " + (activeSlot + 1) : spot.name();
     }
 
     /** Near the spot and nearly facing its heading: the stiffer lock finishes the job faster than the path end. */

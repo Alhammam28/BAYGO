@@ -66,6 +66,11 @@ public class PracticeChallengeTest {
         assertTrue("parked in time: " + challenge.summary(), challenge.getResult() > 0.5 && challenge.getResult() < 30);
         assertTrue(challenge.summary().startsWith("Park: "));
         assertTrue(session.getRobot().getPose().distanceTo(session.getRobot().parkSpot()) <= PracticeChallenge.PARK_DISTANCE);
+        // The spot lock names its path after the spot, so the test log and the precision report keep spots apart.
+        System.out.println("Park path results: " + session.getRobot().getFollower().getPathResults());
+        for (com.baymax.baygo.follower.PathResult result : session.getRobot().getFollower().getPathResults()) {
+            assertEquals("PARK", result.label());
+        }
     }
 
     @Test
@@ -96,6 +101,7 @@ public class PracticeChallengeTest {
         System.out.println("Hold challenge: " + challenge.summary() + ", pushed off " + hold.getWorstPushedOff() + " in");
         assertEquals(30, hold.getTime(), 0.05);
         assertTrue("held most of the 30 s: " + challenge.summary(), challenge.getResult() > 20);
+        assertEquals("pushing back on a locked spot is not wheel slip", 0, hold.getRobot().getSlipDetector().getEpisodes());
     }
 
     @Test

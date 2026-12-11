@@ -563,6 +563,8 @@ The robot's parts and the motor, gearbox and servo catalog: see [Motors, gearbox
 - **Precision:** after every autonomous run, how far from each point the robot stopped, green inside the tolerance and red outside it, and every point's history run after run. Name your chains to keep each point's history: `follower.pathBuilder()...name("first shot").build()`. The tolerance is in the **Precision** group. The tuning OpModes (`BAYGO n - ...`) are not counted.
 - **Summary for judges:** one printable page (`/summary`) with what the software does, its safety features, the robot's parts, the best tests, the precision, the batteries and the practice bests. Print it or save it as PDF for the engineering portfolio.
 
+![Tests tab: three simulated autos with the gains changed between them](docs/baygo_tests.png)
+
 ### In your code
 
 ```java
@@ -638,7 +640,7 @@ How to run it: run **BAYGO 8** first, leave about 4 ft of clear floor in front o
 - **Odometry jump filter:** a Pinpoint reading that jumps an impossible distance in one loop (static or I2C noise) is ignored and the robot goes on from the last good reading. If the jump repeats for 3 loops in a row (the position really changed, like a reset), it is accepted. The count shows on the Driver Station and the dashboard (`problem/odometryJumpsIgnored`).
 - **StallGuard:** when the intake or the kicker jams (high current for a while), it backs up for a moment and goes on. The values are in **IntakeGuard** and **KickerGuard**.
 - **ShotCounter:** counts the balls from the flywheel's speed dips, without a sensor. The auto stops feeding as soon as every ball is out.
-- **Wheel slip and traction control:** the drive encoders say how fast the wheels turn, the odometry how fast the robot moves. When the wheels turn much faster than the robot moves (pushing a robot or a wall, a hard start), BAYMAX says Ow ("Wheels") and the drive power eases to 70 % until they grip again, then comes back. It learns how your wheels compare with the odometry while you drive freely (about half a second of straight driving), so a slightly wrong wheel size is not taken for slip. It needs the drive encoders plugged in and `Drive/motorModel` and `Drive/wheelDiameter` set. Settings: **Controls/slip**; values on the dashboard: `drive/grip`, `drive/slip`, `drive/powerScale`.
+- **Wheel slip and traction control:** the drive encoders say how fast the wheels turn, the odometry how fast the robot moves. When the wheels turn much faster than the robot moves (pushing a robot or a wall, a hard start), BAYMAX says Ow ("Wheels") and the drive power eases to 70 % until they grip again, then comes back. It learns how your wheels compare with the odometry while you drive freely (about half a second of straight driving), so a slightly wrong wheel size is not taken for slip. While the robot holds a spot (Spot Lock or the KARATE stance) it is not counted: pushing back is the lock's job, at full power. It needs the drive encoders plugged in and `Drive/motorModel` and `Drive/wheelDiameter` set. Settings: **Controls/slip**; values on the dashboard: `drive/grip`, `drive/slip`, `drive/powerScale`.
 
 ### Problems teams have with other libraries
 
@@ -703,6 +705,8 @@ Alpha:
 
 - Tested in simulation (172 tests), and it builds on FTC SDK 12.0 (`TeamCode-debug.apk`).
 - BAYGO 15 and the wheel slip detection are tested in simulation only: watch the first runs on the robot (B stops the auto-tune at any time, and `Controls/slip/enabled` switches the slip detection off).
+- On a stand, with the wheels in the air, the wheels turn while the odometry stands still, which reads as slip: switch `Controls/slip/enabled` off when you test the drive that way.
+- Spot Lock from a place pressed against the HIVE base: in the simulation it can take a few tries, sliding along the base, before it gets free and drives to the spot.
 - Not yet run on a real robot. Start with **BAYGO Self Test** and **Hardware Check**.
 - The FLOWER and GARDEN pickup spots are estimates: adjust them to your intake.
 - The auto assumes every volley tips the HIVE.
@@ -720,15 +724,19 @@ Alpha:
 ## 18. Changelog
 
 ### 2.6
+**2.6.0-alpha2**
+- **BAYGO 15 - Auto-Tune Follower:** F, heading, translational and drive PIDF and the lock, tuned one after the other until each stops improving.
+- **Tests tab:** the test log (numbered tests, the values changed, restore the best) and the precision report (end error at every named point, run after run); `PathBuilder.name(...)`.
+- **Battery book** on the Hardware tab (gamepad1 Y in INIT picks the battery), **wheel slip detection with traction control**, **practice challenges with leaderboards**, and a printable **summary for judges** (`/summary`).
+- Spot Lock paths are named after their spot (PARK, SHOOTING, spot 3), so the test log keeps them apart.
+
+**2.6.0-alpha1**
 - **BAYMAX mode:** the Ow log, the 0-10 pain scale with diagnosis and treatment, low battery care, the HEALTHCARE / KARATE chip with the karate stance, "look for a new angle" for Spot Lock, the fist bump, and Baymax on the dashboard.
 - **Motors, gearboxes and servos:** a catalog of goBILDA Yellow Jacket motors, REV HD Hex (UltraPlanetary and spur) and Core Hex motors, and goBILDA, REV and Axon servos (`MotorModel`, `ServoModel`); configs work out their ticks from the model; the **Hardware** tab.
 - **Zero and limits:** `Calibratable` mechanisms and **BAYGO 14 - Zero & Limits**: set the zero and the ends by hand and save them on the robot.
 - **ServoMechanism:** servos in degrees with the model's whole travel, limits, smooth moves and two servos per joint.
 - **Dashboard:** Tuning sections, each group's own values first, readable model names, OpMode buttons on the page.
 - **English only:** the library, the dashboard, TeamCode and the docs are in English, checked by a test.
-- **BAYGO 15 - Auto-Tune Follower:** F, heading, translational and drive PIDF and the lock, tuned one after the other until each stops improving.
-- **Tests tab:** the test log (numbered tests, the values changed, restore the best) and the precision report (end error at every named point, run after run); `PathBuilder.name(...)`.
-- **Battery book** on the Hardware tab (gamepad1 Y in INIT picks the battery), **wheel slip detection with traction control**, **practice challenges with leaderboards**, and a printable **summary for judges** (`/summary`).
 
 ### 2.5
 - PIDF for everything: `PositionMechanism` and `VelocityMechanism` with up to 4 motors each and live direction flips; fine (two-stage) PIDF for the drivetrain; **BAYGO 13 - Mechanism Tuner** with direction checks and auto-tuning; motors switch off when they fight or stall.

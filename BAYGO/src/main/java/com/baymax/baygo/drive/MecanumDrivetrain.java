@@ -75,14 +75,15 @@ public class MecanumDrivetrain implements Drivetrain, WheelPowered, WheelSpeeds 
 
     /**
      * Wheel surface speeds (in/s) from the drive motor encoders: {front left, back left, front
-     * right, back right}, positive = pushing the robot forward. Needs Drive/motorModel and
-     * Drive/wheelDiameter (null without them). Reads the four encoders, which costs nothing extra
-     * with bulk reads on.
+     * right, back right}, positive = pushing the robot forward. Needs Drive/motorModel,
+     * Drive/wheelDiameter and bulk reads (null without them: four separate encoder reads every
+     * loop would slow the loop down).
      */
     @Override
     public double[] getWheelSpeeds() {
         MotorModel model = constants.motorModel;
-        if (model == null || model.isCustom() || !(constants.wheelDiameter > 0) || !(constants.wheelGearRatio > 0)) {
+        if (!constants.bulkReads || model == null || model.isCustom()
+                || !(constants.wheelDiameter > 0) || !(constants.wheelGearRatio > 0)) {
             return null;
         }
         double inchesPerTick = Math.PI * constants.wheelDiameter / model.ticksPerOutputTurn(constants.wheelGearRatio);

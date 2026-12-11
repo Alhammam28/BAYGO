@@ -285,8 +285,14 @@ public class BaygoRobot {
             return;
         }
         WheelSpeeds wheels = (WheelSpeeds) drivetrain;
-        double[] speeds = controls.slip.enabled ? wheels.getWheelSpeeds() : null;
-        slipDetector.update(speeds, follower.getVelocity(), follower.getPose().heading, follower.getClock().seconds());
+        double now = follower.getClock().seconds();
+        if (spotLock.isActive() && spotLock.getState() != SpotLock.State.GOING) {
+            // Holding a spot (or the stance): pushing back is the lock's job, at full power.
+            slipDetector.pause("holding a spot", now);
+        } else {
+            double[] speeds = controls.slip.enabled ? wheels.getWheelSpeeds() : null;
+            slipDetector.update(speeds, follower.getVelocity(), follower.getPose().heading, now);
+        }
         wheels.setPowerScale(slipDetector.getPowerScale());
     }
 
